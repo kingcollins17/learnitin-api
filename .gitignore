@@ -19,7 +19,7 @@ wheels/
 *.egg-info/
 .installed.cfg
 *.egg
-
+imports/
 *firebase-admin*.json
 # Virtual Environment
 venv/

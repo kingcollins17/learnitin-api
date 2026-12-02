@@ -11,7 +11,6 @@ from app.features.quiz.models import Quiz
 
 from enum import Enum
 from sqlalchemy import Text, String, UniqueConstraint, ForeignKey, Integer
-from sqlalchemy.dialects.mysql import LONGTEXT
 from app.features.courses.models import ProgressStatus
 
 
@@ -44,7 +43,7 @@ class Lesson(SQLModel, table=True):
         default=None, sa_column=Column(Text)
     )  # JSON string of objectives list
     content: Optional[str] = Field(
-        default=None, sa_column=Column(LONGTEXT)
+        default=None, sa_column=Column(Text)
     )  # Markdown content (long text)
     audios: list["LessonAudio"] = Relationship(
         back_populates="lesson",
@@ -86,7 +85,7 @@ class LessonAudio(SQLModel, table=True):
     )
     title: str = Field(nullable=False)
     description: Optional[str] = Field(default=None, sa_column=Column(Text))
-    script: Optional[str] = Field(default=None, sa_column=Column(LONGTEXT))
+    script: Optional[str] = Field(default=None, sa_column=Column(Text))
     audio_url: Optional[str] = Field(default=None, sa_column=Column(Text))
     order: int = Field(default=0, nullable=False)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
@@ -203,8 +202,8 @@ class LessonGenerationState(SQLModel, table=True):
     )
     provider: Optional[str] = Field(default=None)
     task_id: Optional[str] = Field(default=None)
-    error_message: Optional[str] = Field(default=None, sa_column=Column(LONGTEXT))
-    metadata_json: Optional[str] = Field(default=None, sa_column=Column(LONGTEXT))
+    error_message: Optional[str] = Field(default=None, sa_column=Column(Text))
+    metadata_json: Optional[str] = Field(default=None, sa_column=Column(Text))
     started_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     completed_at: Optional[datetime] = Field(default=None)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

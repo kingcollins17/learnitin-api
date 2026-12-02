@@ -1,6 +1,6 @@
 """Application configuration settings."""
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings
 from typing import List
 
@@ -23,15 +23,30 @@ class Settings(BaseSettings):
     ALGORITHM: str = Field(default="HS256")
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=43200)
 
-    # Database - MySQL Configuration
+    # Database - PostgreSQL Configuration
     DATABASE_URL: str = Field(default="")
     DB_HOST: str = Field(default="localhost")
-    DB_PORT: int = Field(default=3306)
-    DB_USER: str = Field(default="root")
+    DB_PORT: int = Field(default=5432)
+    DB_USER: str = Field(default="postgres")
     DB_PASSWORD: str = Field(default="")
     DB_NAME: str = Field(default="learnitin_db")
-    DB_ROOT_USER: str = Field(default="root")
+    DB_SSLMODE: str = Field(default="prefer")
+    DB_ROOT_USER: str = Field(default="postgres")
     DB_ROOT_PASSWORD: str = Field(default="")
+
+    @field_validator("DATABASE_URL", mode="before")
+    @classmethod
+    def normalize_database_url(cls, value: str) -> str:
+        """Normalize PostgreSQL URLs for SQLAlchemy + asyncpg."""
+        if not value:
+            return value
+        if value.startswith("postgres://"):
+            value = "postgresql+asyncpg://" + value[len("postgres://"):]
+        elif value.startswith("postgresql://"):
+            value = "postgresql+asyncpg://" + value[len("postgresql://"):]
+        if "asyncpg" in value and "sslmode=" in value:
+            value = value.replace("sslmode=", "ssl=")
+        return value
 
     # Database Connection Pool Settings
     DB_POOL_SIZE: int = Field(default=5)
@@ -79,6 +94,12 @@ class Settings(BaseSettings):
     R2_PUBLIC_DOMAIN: str = Field(default="")
 
     R2_JURISDICTION: str=Field(default='default')
+
+    # Cloudflare Workers AI
+    CLOUDFLARE_ACCOUNT_ID: str = Field(default="")
+    CLOUDFLARE_API_TOKEN: str = Field(default="")
+    CLOUDFLARE_IMAGE_MODEL: str = Field(default="@cf/black-forest-labs/flux-1-schnell")
+    CLOUDFLARE_IMAGE_STEPS: int = Field(default=4)
 
     # Google Drive Storage Configuration
     GOOGLE_DRIVE_CREDENTIALS_JSON: str = Field(default="")

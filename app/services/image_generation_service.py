@@ -7,6 +7,7 @@ from google import genai
 from google.genai import types
 
 from app.common.config import Settings
+from app.services.cloudflare_image_gen import CloudFlareImageGen
 
 
 class ImageGenerationService:

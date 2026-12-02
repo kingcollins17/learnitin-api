@@ -11,7 +11,7 @@ from app.services.storage_service import (
     GoogleDriveStorageService,
 )
 from app.services.email_service import EmailService
-from app.services.image_generation_service import ImageGenerationService
+from app.services.cloudflare_image_gen import CloudFlareImageGen
 from app.services.fcm_service import FirebaseFCMService
 from app.common.config import Settings, settings
 
@@ -364,10 +364,10 @@ def get_subcategory_service(
     return SubCategoryService(subcategory_repo, category_repo, storage_service)
 
 
-_image_generation_service = ImageGenerationService(_settings)
+_image_generation_service = CloudFlareImageGen(_settings)
 
 
-def get_image_generation_service() -> ImageGenerationService:
+def get_image_generation_service() -> CloudFlareImageGen:
     return _image_generation_service
 
 
@@ -380,7 +380,7 @@ def get_course_service(
     category_repo: CategoryRepository = Depends(get_category_repository),
     subcategory_repo: SubCategoryRepository = Depends(get_subcategory_repository),
     storage_service: StorageService = Depends(get_storage_service),
-    image_gen_service: ImageGenerationService = Depends(get_image_generation_service),
+    image_gen_service: CloudFlareImageGen = Depends(get_image_generation_service),
 ) -> CourseService:
     return CourseService(
         course_repo,
