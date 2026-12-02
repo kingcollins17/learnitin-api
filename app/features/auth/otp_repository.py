@@ -29,12 +29,12 @@ class OTPRepository:
 
     async def delete_expired_otps(self) -> int:
         """Delete all expired OTPs."""
-        # Clean implementation using raw SQL for MySQL date arithmetic
-        # created_at + duration_minutes < now  => expired
+        # PostgreSQL date arithmetic; created_at is stored as naive UTC
+        # created_at + duration_minutes < now_utc  => expired
 
         result = await self.session.execute(
             text(
-                "DELETE FROM otps WHERE DATE_ADD(created_at, INTERVAL duration_minutes MINUTE) < NOW()"
+                "DELETE FROM otps WHERE created_at + (duration_minutes * INTERVAL '1 minute') < (NOW() AT TIME ZONE 'UTC')"
             )
         )
         await self.session.flush()

@@ -8,12 +8,14 @@ async def check_database():
     """Check database connection and list tables."""
     async with engine.connect() as conn:
         # Check current database
-        result = await conn.execute(text("SELECT DATABASE()"))
+        result = await conn.execute(text("SELECT current_database()"))
         db_name = result.scalar()
         print(f"✓ Connected to database: {db_name}")
         
         # List all tables
-        result = await conn.execute(text("SHOW TABLES"))
+        result = await conn.execute(
+            text("SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename")
+        )
         tables = result.fetchall()
         
         if tables:
@@ -22,7 +24,14 @@ async def check_database():
                 print(f"  - {table[0]}")
                 
                 # Describe the table
-                result = await conn.execute(text(f"DESCRIBE {table[0]}"))
+                result = await conn.execute(
+                    text(
+                        "SELECT column_name, data_type FROM information_schema.columns "
+                        "WHERE table_schema = 'public' AND table_name = :table_name "
+                        "ORDER BY ordinal_position"
+                    ),
+                    {"table_name": table[0]},
+                )
                 columns = result.fetchall()
                 print(f"    Columns: {len(columns)}")
                 for col in columns:

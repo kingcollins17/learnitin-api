@@ -40,7 +40,7 @@ from app.features.subscriptions.usage_service import SubscriptionUsageService
 import json
 import re
 import uuid
-from app.services.image_generation_service import ImageGenerationService
+from app.services.cloudflare_image_gen import CloudFlareImageGen
 from app.common.service import Commitable
 
 
@@ -60,7 +60,7 @@ class CourseService(Commitable):
         category_repository: CategoryRepository,
         subcategory_repository: SubCategoryRepository,
         storage_service: StorageService,
-        image_gen_service: ImageGenerationService,
+        image_gen_service: CloudFlareImageGen,
     ):
         self.repository = course_repository
         self.module_repository = module_repository

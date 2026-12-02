@@ -9,11 +9,11 @@ from sqlmodel import SQLModel
 
 from app.main import app
 from app.common.config import settings
-from app.common.database.session import get_async_session
+from app.common.database.session import get_async_session, attach_asyncpg_utc_normalizer
 
 
 # Test database URL - use a separate test database
-TEST_DATABASE_URL = f"mysql+aiomysql://{settings.DB_USER}:{settings.DB_PASSWORD}@{settings.DB_HOST}:{settings.DB_PORT}/test_{settings.DB_NAME}"
+TEST_DATABASE_URL = f"postgresql+asyncpg://{settings.DB_USER}:{settings.DB_PASSWORD}@{settings.DB_HOST}:{settings.DB_PORT}/test_{settings.DB_NAME}?ssl={settings.DB_SSLMODE}"
 
 
 @pytest.fixture(scope="session")
@@ -32,6 +32,7 @@ async def test_engine():
         echo=False,
         future=True,
     )
+    attach_asyncpg_utc_normalizer(engine)
 
     # Import all models to ensure they're registered
     from app.features.users.models import User  # noqa: F401
