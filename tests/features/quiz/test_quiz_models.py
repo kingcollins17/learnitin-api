@@ -2,12 +2,12 @@
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.features.users.models import User
-from app.features.courses.models import Course
-from app.features.modules.models import Module
-from app.features.lessons.models import Lesson
-from app.features.quiz.models import Quiz, Question
-from app.features.quiz.repository import QuizRepository, QuestionRepository
+from app.core.models.user import User
+from app.core.models import Course
+from app.core.models.module import Module
+from app.core.models.lesson import Lesson
+from app.core.models.quiz import Quiz, Question
+from app.features.courses.repositories.quiz_repository import QuizRepository, QuestionRepository
 
 
 @pytest.fixture

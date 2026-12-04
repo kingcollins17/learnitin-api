@@ -1,10 +1,10 @@
 import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.features.courses.models import Course, LearningPace, CourseLevel, UserCourse
-from app.features.modules.models import Module
-from app.features.lessons.models import Lesson
-from app.features.users.models import User
+from app.core.models import Course, LearningPace, CourseLevel, UserCourse
+from app.core.models.module import Module
+from app.core.models.lesson import Lesson
+from app.core.models.user import User
 from sqlalchemy import select
 
 
@@ -144,7 +144,7 @@ async def test_unenroll_course(
     )
     db_session.add(user_course)
     
-    from app.features.modules.models import UserModule
+    from app.core.models.module import UserModule
     user_module = UserModule(
         user_id=user.id,
         course_id=course.id,
@@ -152,7 +152,7 @@ async def test_unenroll_course(
     )
     db_session.add(user_module)
 
-    from app.features.lessons.models import UserLesson
+    from app.core.models.lesson import UserLesson
     user_lesson = UserLesson(
         user_id=user.id,
         course_id=course.id,
@@ -254,7 +254,7 @@ async def test_get_user_course_detail_triggers_lessons_count_update(
     db_session.add(user_course)
 
     # Create UserLessons progress
-    from app.features.lessons.models import UserLesson, ProgressStatus
+    from app.core.models.lesson import UserLesson, ProgressStatus
     user_lesson1 = UserLesson(
         user_id=user.id,
         course_id=course.id,

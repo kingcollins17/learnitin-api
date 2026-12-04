@@ -8,8 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 from app.common.security import decode_access_token
 from app.common.database.session import get_async_session
-from app.features.users.models import User
-from app.features.credits.service import CreditService, InsufficientCreditsError
+from app.core.models.user import User
+from app.features.credits.credit_service import CreditService, InsufficientCreditsError
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
@@ -119,13 +119,10 @@ class HasSufficientCredits:
         current_user: User = Depends(get_current_active_user),
         session: AsyncSession = Depends(get_async_session),
     ) -> User:
-        from app.features.credits.repository import CreditRepository
-        from app.features.credits.service import CreditService
+        from app.features.credits.credit_service import get_cached_credit_balance
 
-        credit_repo = CreditRepository(session)
-        credit_service = CreditService(credit_repo)
         assert current_user.id is not None, "Current User ID cannot be None"
-        balance = await credit_service.get_balance(current_user.id)
+        balance = await get_cached_credit_balance(session, current_user.id)
         if balance < self.credit_requirement:
             raise InsufficientCreditsError(balance=balance, required=self.credit_requirement)
         return current_user
@@ -151,13 +148,11 @@ class HasSufficientLessonCredits:
         current_user: User = Depends(get_current_active_user),
         session: AsyncSession = Depends(get_async_session),
     ) -> User:
-        from app.features.lessons.repository import LessonRepository
-        from app.features.credits.repository import CreditRepository
-        from app.features.credits.service import CreditService
+        from app.core.models.lesson import Lesson
+        from app.features.credits.credit_service import get_cached_credit_balance
 
         # 1. Fetch lesson to check its configured cost
-        lesson_repo = LessonRepository(session)
-        lesson = await lesson_repo.get_by_id(lesson_id)
+        lesson = await session.get(Lesson, lesson_id)
         if not lesson:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -178,11 +173,8 @@ class HasSufficientLessonCredits:
             )
 
         # 3. Check user credits balance
-        credit_repo = CreditRepository(session)
-        credit_service = CreditService(credit_repo)
-
         assert current_user.id is not None
-        balance = await credit_service.get_balance(current_user.id)
+        balance = await get_cached_credit_balance(session, current_user.id)
         if balance < credit_requirement:
             raise InsufficientCreditsError(balance=balance, required=credit_requirement)
 

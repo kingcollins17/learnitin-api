@@ -4,10 +4,10 @@ import pytest
 from unittest.mock import AsyncMock, MagicMock
 from fastapi import HTTPException, status
 from datetime import datetime, timezone
-from app.features.reviews.service import ReviewService
-from app.features.reviews.models import Review
-from app.features.reviews.schemas import ReviewCreate, ReviewUpdate
-from app.features.courses.models import Course
+from app.features.courses.services.review_service import ReviewService
+from app.core.models.review import Review
+from app.features.courses.schemas.review import ReviewCreate, ReviewUpdate
+from app.core.models import Course
 
 
 class TestReviewService:

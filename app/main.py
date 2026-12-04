@@ -5,23 +5,23 @@ from app.common.config import settings
 from app.common.database.session import init_db, close_db
 from app.common.events.bus import event_bus
 from app.common.responses import ApiResponse, success_response
-from app.features.auth.router import router as auth_router
-from app.features.users.router import router as users_router
-from app.features.courses.router import router as courses_router
-from app.features.modules.router import router as modules_router
-from app.features.lessons.router import router as lessons_router
-from app.features.notifications.router import router as notifications_router
-from app.features.quiz.router import router as quiz_router
-from app.features.subscriptions.router import router as subscriptions_router
-from app.features.logs.router import router as logs_router
-from app.features.reviews.router import router as reviews_router
+from app.features.users.routers.auth_router import router as auth_router
+from app.features.users.routers.users_router import router as users_router
+from app.features.courses.routers.courses_router import router as courses_router
+from app.features.courses.routers.modules_router import router as modules_router
+from app.features.courses.routers.lessons_router import router as lessons_router
+from app.core.notifications.router import router as notifications_router
+from app.features.courses.routers.quiz_router import router as quiz_router
+from app.core.app_configs.router import router as app_configs_router
+from app.core.logs.router import router as logs_router
+from app.features.courses.routers.reviews_router import router as reviews_router
 from app.features.admin.router import router as admin_router
 from app.features.credits.router import router as credits_router
-from app.features.app_configs.router import router as app_configs_router
-from app.features.streaks.router import router as streaks_router
-from app.features.notifications.handlers import handle_in_app_push_for_fcm, handle_multicast_push_for_fcm
-from app.features.notifications.ws_manager import notification_ws_manager
-from app.features.logs.handlers import handle_log_event
+from app.features.courses.routers.streaks_router import router as streaks_router
+from app.core.background_jobs.router import router as background_jobs_router
+from app.core.notifications.handlers import handle_in_app_push_for_fcm, handle_multicast_push_for_fcm
+from app.core.notifications.ws_manager import notification_ws_manager
+from app.core.logs.handlers import handle_log_event
 from app.common.events import NotificationInAppPushEvent, NotificationMulticastPushEvent, LogEvent
 
 
@@ -49,40 +49,6 @@ async def lifespan(app: FastAPI):
 
     # Register log event handler
     event_bus.on(LogEvent, handle_log_event)  # type: ignore
-
-    # Register subscription event handlers for Google Play webhooks
-    from app.features.subscriptions.events import (
-        SubscriptionPurchasedEvent,
-        SubscriptionRenewedEvent,
-        SubscriptionCanceledEvent,
-        SubscriptionExpiredEvent,
-        SubscriptionPausedEvent,
-        SubscriptionResumedEvent,
-        SubscriptionRevokedEvent,
-        SubscriptionGracePeriodEvent,
-        SubscriptionRecoveredEvent,
-    )
-    from app.features.subscriptions.handlers import (
-        handle_subscription_purchased,
-        handle_subscription_renewed,
-        handle_subscription_canceled,
-        handle_subscription_expired,
-        handle_subscription_paused,
-        handle_subscription_resumed,
-        handle_subscription_revoked,
-        handle_subscription_grace_period,
-        handle_subscription_recovered,
-    )
-
-    event_bus.on(SubscriptionPurchasedEvent, handle_subscription_purchased)  # type: ignore
-    event_bus.on(SubscriptionRenewedEvent, handle_subscription_renewed)  # type: ignore
-    event_bus.on(SubscriptionCanceledEvent, handle_subscription_canceled)  # type: ignore
-    event_bus.on(SubscriptionExpiredEvent, handle_subscription_expired)  # type: ignore
-    event_bus.on(SubscriptionPausedEvent, handle_subscription_paused)  # type: ignore
-    event_bus.on(SubscriptionResumedEvent, handle_subscription_resumed)  # type: ignore
-    event_bus.on(SubscriptionRevokedEvent, handle_subscription_revoked)  # type: ignore
-    event_bus.on(SubscriptionGracePeriodEvent, handle_subscription_grace_period)  # type: ignore
-    event_bus.on(SubscriptionRecoveredEvent, handle_subscription_recovered)  # type: ignore
 
     yield
     # Shutdown: Close database connections and stop event bus
@@ -138,11 +104,6 @@ app.include_router(
     tags=["App Configurations"],
 )
 app.include_router(
-    subscriptions_router,
-    prefix=f"{settings.API_V1_PREFIX}/billing",
-    tags=["Subscriptions & Billing (Credit Packs purchase)"],
-)
-app.include_router(
     logs_router,
     prefix=f"{settings.API_V1_PREFIX}/logs",
     tags=["Logs"],
@@ -166,6 +127,11 @@ app.include_router(
     streaks_router,
     prefix=f"{settings.API_V1_PREFIX}/streaks",
     tags=["Streaks"],
+)
+app.include_router(
+    background_jobs_router,
+    prefix=f"{settings.API_V1_PREFIX}/background-jobs",
+    tags=["Background Jobs"],
 )
 
 

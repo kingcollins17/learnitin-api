@@ -1,10 +1,10 @@
 """Tests for Lesson model enhancements."""
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.features.users.models import User
-from app.features.courses.models import Course
-from app.features.modules.models import Module
-from app.features.lessons.models import Lesson
+from app.core.models.user import User
+from app.core.models import Course
+from app.core.models.module import Module
+from app.core.models.lesson import Lesson
 
 @pytest.mark.asyncio
 async def test_lesson_has_quiz(db_session: AsyncSession):

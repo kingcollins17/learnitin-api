@@ -3,8 +3,8 @@ from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from unittest.mock import AsyncMock, patch
-from app.features.lessons.models import Lesson
-from app.features.users.models import User
+from app.core.models.lesson import Lesson
+from app.core.models.user import User
 
 @pytest.mark.asyncio
 async def test_create_course_saves_credit_costs(
@@ -55,7 +55,7 @@ async def test_create_course_saves_credit_costs(
     }
 
     # Patch the background course image generation to avoid external API calls/Firebase issues
-    with patch("app.features.courses.service.CourseService.generate_course_image", new_callable=AsyncMock) as mock_gen:
+    with patch("app.features.courses.services.course_service.CourseService.generate_course_image", new_callable=AsyncMock) as mock_gen:
         response = await client.post(
             "/api/v1/courses/create",
             json=course_outline_payload,

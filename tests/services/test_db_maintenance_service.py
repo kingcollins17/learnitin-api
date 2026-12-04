@@ -1,8 +1,8 @@
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 from app.services.maintenance_service import DBMaintenanceService
-from app.features.lessons.models import LessonAudio
-from app.features.courses.models import Course
+from app.core.models.lesson import LessonAudio
+from app.core.models import Course
 
 
 @pytest.fixture

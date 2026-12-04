@@ -1,17 +1,17 @@
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 from datetime import datetime, timezone
-from app.features.courses.models import ProgressStatus
-from app.features.lessons.models import UserLesson
-from app.features.lessons.service import UserLessonService
+from app.core.models import ProgressStatus
+from app.core.models.lesson import UserLesson
+from app.features.courses.services.lesson_service import UserLessonService
 
 
 @pytest.mark.asyncio
-@patch("app.features.lessons.service.UserLessonRepository")
-@patch("app.features.lessons.service.LessonRepository")
-@patch("app.features.lessons.service.UserModuleRepository")
-@patch("app.features.lessons.service.UserModuleService")
-@patch("app.features.lessons.service.UserCourseRepository")
+@patch("app.features.courses.services.lesson_service.UserLessonRepository")
+@patch("app.features.courses.services.lesson_service.LessonRepository")
+@patch("app.features.courses.services.lesson_service.UserModuleRepository")
+@patch("app.features.courses.services.lesson_service.UserModuleService")
+@patch("app.features.courses.services.lesson_service.UserCourseRepository")
 async def test_start_lesson_new(
     mock_user_course_repo_cls,
     mock_user_module_service_cls,
@@ -61,11 +61,11 @@ async def test_start_lesson_new(
 
 
 @pytest.mark.asyncio
-@patch("app.features.lessons.service.UserLessonRepository")
-@patch("app.features.lessons.service.LessonRepository")
-@patch("app.features.lessons.service.UserModuleRepository")
-@patch("app.features.lessons.service.UserModuleService")
-@patch("app.features.lessons.service.UserCourseRepository")
+@patch("app.features.courses.services.lesson_service.UserLessonRepository")
+@patch("app.features.courses.services.lesson_service.LessonRepository")
+@patch("app.features.courses.services.lesson_service.UserModuleRepository")
+@patch("app.features.courses.services.lesson_service.UserModuleService")
+@patch("app.features.courses.services.lesson_service.UserCourseRepository")
 async def test_start_lesson_existing_locked(
     mock_user_course_repo_cls,
     mock_user_module_service_cls,
@@ -104,11 +104,11 @@ async def test_start_lesson_existing_locked(
 
 
 @pytest.mark.asyncio
-@patch("app.features.lessons.service.UserLessonRepository")
-@patch("app.features.lessons.service.LessonRepository")
-@patch("app.features.lessons.service.UserModuleRepository")
-@patch("app.features.lessons.service.UserModuleService")
-@patch("app.features.lessons.service.UserCourseRepository")
+@patch("app.features.courses.services.lesson_service.UserLessonRepository")
+@patch("app.features.courses.services.lesson_service.LessonRepository")
+@patch("app.features.courses.services.lesson_service.UserModuleRepository")
+@patch("app.features.courses.services.lesson_service.UserModuleService")
+@patch("app.features.courses.services.lesson_service.UserCourseRepository")
 async def test_start_lesson_existing_unlocked(
     mock_user_course_repo_cls,
     mock_user_module_service_cls,

@@ -1,6 +1,6 @@
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
-from app.features.lessons.tasks import generate_audio_background
+from app.features.courses.tasks.lesson_tasks import generate_audio_background
 from app.common.events import LogEvent, LogLevel, AudioGenerationFailedEvent
 
 @pytest.mark.asyncio
@@ -16,7 +16,7 @@ async def test_generate_audio_background_error_handling():
     credit_service = MagicMock()
     
     # We patch event_bus.dispatch to track calls
-    with patch("app.features.lessons.tasks.event_bus.dispatch", new_callable=AsyncMock) as mock_dispatch:
+    with patch("app.features.courses.tasks.lesson_tasks.event_bus.dispatch", new_callable=AsyncMock) as mock_dispatch:
         # Act
         await generate_audio_background(
             lesson_id=lesson_id,

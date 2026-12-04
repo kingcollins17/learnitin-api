@@ -1,7 +1,7 @@
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.features.courses.models import Course
-from app.features.courses.repository import (
+from app.core.models import Course
+from app.features.courses.repositories.course_repository import (
     CourseRepository,
     COURSE_BY_ID_CACHE,
     COURSE_WITH_MODULES_CACHE,
@@ -92,7 +92,7 @@ async def test_course_repository_caching(db_session: AsyncSession):
 @pytest.mark.asyncio
 async def test_course_list_caching(db_session: AsyncSession):
     """Test caching behavior of list-based queries in CourseRepository."""
-    from app.features.courses.repository import (
+    from app.features.courses.repositories.course_repository import (
         COURSE_LIST_ALL_CACHE,
         COURSE_LIST_BY_USER_CACHE,
         COURSE_LIST_ORPHANED_CACHE,

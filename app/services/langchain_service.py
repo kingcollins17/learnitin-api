@@ -29,7 +29,7 @@ class LangChainService:
         self,
         settings: Optional[Settings] = None,
         backend: str = "gemini",
-        model: Optional[str] = None,
+        model: Optional[str] = 'gemini-3.5-flash-lite',
         temperature: float = 0.7,
     ):
         """
@@ -62,7 +62,7 @@ class LangChainService:
                 raise ValueError("GEMINI_API_KEY not configured in environment")
 
             return ChatGoogleGenerativeAI(
-                model=model or "gemini-2.5-flash",
+                model=model or "gemini-3.5-flash-lite",
                 google_api_key=self.settings.GEMINI_API_KEY,
                 temperature=temperature,
             )

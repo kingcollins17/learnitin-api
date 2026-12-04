@@ -12,19 +12,23 @@ Admin:
 import traceback
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import func
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import col, select
+from app.common.database.session import get_async_session
 from app.common.deps import get_current_active_user
 from app.common.responses import ApiResponse, success_response
 from app.common.events import LogEvent, LogLevel, event_bus
-from app.features.users.models import User
+from app.core.models.credit import CreditLedger, CreditTransactionType
+from app.core.models.user import User
 from app.common.dependencies import get_credit_service
-from .models import CreditTransactionType
 from .schemas import (
     CreditBalanceResponse,
     CreditHistoryResponse,
     CreditLedgerEntryResponse,
     AdminCreditGrantRequest,
 )
-from .service import CreditService
+from .credit_service import CreditService, get_cached_credit_balance
 
 router = APIRouter()
 
@@ -35,11 +39,11 @@ router = APIRouter()
 @router.get("/balance", response_model=ApiResponse[CreditBalanceResponse])
 async def get_credit_balance(
     current_user: User = Depends(get_current_active_user),
-    credit_service: CreditService = Depends(get_credit_service),
+    session: AsyncSession = Depends(get_async_session),
 ):
     """Get the current user's credit balance."""
     try:
-        balance = await credit_service.get_balance(current_user.id)  # type: ignore
+        balance = await get_cached_credit_balance(session, current_user.id)  # type: ignore
         return success_response(
             data=CreditBalanceResponse(balance=balance),
             details="Credit balance retrieved successfully.",
@@ -66,18 +70,20 @@ async def get_credit_history(
     per_page: int = Query(default=50, ge=1, le=200),
     transaction_type: Optional[CreditTransactionType] = Query(default=None),
     current_user: User = Depends(get_current_active_user),
-    credit_service: CreditService = Depends(get_credit_service),
+    session: AsyncSession = Depends(get_async_session),
 ):
     """Get the current user's paginated credit transaction history."""
     try:
         skip = (page - 1) * per_page
-        entries, total = await credit_service.get_history(
-            user_id=current_user.id,  # type: ignore
-            skip=skip,
-            limit=per_page,
-            transaction_type=transaction_type,
-        )
-        balance = await credit_service.get_balance(current_user.id)  # type: ignore
+        stmt = select(CreditLedger).where(col(CreditLedger.user_id) == current_user.id)
+        count_stmt = select(func.count()).select_from(CreditLedger).where(col(CreditLedger.user_id) == current_user.id)
+        if transaction_type is not None:
+            stmt = stmt.where(col(CreditLedger.transaction_type) == transaction_type)
+            count_stmt = count_stmt.where(col(CreditLedger.transaction_type) == transaction_type)
+        stmt = stmt.order_by(col(CreditLedger.created_at).desc()).offset(skip).limit(per_page)
+        entries = list((await session.execute(stmt)).scalars().all())
+        total = (await session.execute(count_stmt)).scalar_one()
+        balance = await get_cached_credit_balance(session, current_user.id)  # type: ignore
         return success_response(
             data=CreditHistoryResponse(
                 entries=[CreditLedgerEntryResponse.model_validate(e) for e in entries],
@@ -182,7 +188,7 @@ async def admin_get_user_credit_history(
     per_page: int = Query(default=50, ge=1, le=200),
     transaction_type: Optional[CreditTransactionType] = Query(default=None),
     current_user: User = Depends(get_current_active_user),
-    credit_service: CreditService = Depends(get_credit_service),
+    session: AsyncSession = Depends(get_async_session),
 ):
     """Admin: View any user's credit history and balance."""
     if not current_user.is_superuser:
@@ -193,13 +199,15 @@ async def admin_get_user_credit_history(
 
     try:
         skip = (page - 1) * per_page
-        entries, total = await credit_service.get_history(
-            user_id=user_id,
-            skip=skip,
-            limit=per_page,
-            transaction_type=transaction_type,
-        )
-        balance = await credit_service.get_balance(user_id)
+        stmt = select(CreditLedger).where(col(CreditLedger.user_id) == user_id)
+        count_stmt = select(func.count()).select_from(CreditLedger).where(col(CreditLedger.user_id) == user_id)
+        if transaction_type is not None:
+            stmt = stmt.where(col(CreditLedger.transaction_type) == transaction_type)
+            count_stmt = count_stmt.where(col(CreditLedger.transaction_type) == transaction_type)
+        stmt = stmt.order_by(col(CreditLedger.created_at).desc()).offset(skip).limit(per_page)
+        entries = list((await session.execute(stmt)).scalars().all())
+        total = (await session.execute(count_stmt)).scalar_one()
+        balance = await get_cached_credit_balance(session, user_id)
         return success_response(
             data=CreditHistoryResponse(
                 entries=[CreditLedgerEntryResponse.model_validate(e) for e in entries],

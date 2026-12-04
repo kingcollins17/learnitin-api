@@ -1,8 +1,8 @@
 import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.features.users.models import User
-from app.features.courses.models import Course
+from app.core.models.user import User
+from app.core.models import Course
 from app.common.security import get_password_hash, create_access_token
 from sqlalchemy import select
 

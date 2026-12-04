@@ -1,211 +1,66 @@
-"""Shared dependencies for services and repositories."""
+"""Shared dependencies for services."""
 
-from typing import Optional
-from app.services.audio_generation_service import AudioGenerationService
-from app.services.audio_conversion_service import AudioConversionService
-from app.services.deepgram_audio_service import DeepgramAudioService
-from app.services.storage_service import (
-    StorageService,
-    FirebaseStorageService,
-    CloudFlareStorageService,
-    GoogleDriveStorageService,
-)
-from app.services.email_service import EmailService
-from app.services.cloudflare_image_gen import CloudFlareImageGen
-from app.services.fcm_service import FirebaseFCMService
-from app.common.config import Settings, settings
-
-from app.services.maintenance_service import DBMaintenanceService
-from app.services.langchain_service import LangChainService
-from fastapi import Depends, BackgroundTasks
-from sqlalchemy.ext.asyncio import AsyncSession
-from app.common.database.session import get_async_session
 from functools import lru_cache
+from typing import Optional
+from fastapi import BackgroundTasks, Depends
+from sqlalchemy.ext.asyncio import AsyncSession
 
-# --- Auth & Users ---
-from app.features.users.repository import UserRepository
-from app.features.auth.otp_repository import OTPRepository
-from app.features.users.service import UserService
-from app.features.auth.otp_service import OTPService
-from app.features.auth.service import AuthService
-from app.features.reviews.repository import ReviewRepository
-from app.features.reviews.service import ReviewService
-from app.features.quiz.repository import QuizRepository, QuestionRepository
+from app.common.config import Settings, settings
+from app.common.database.session import get_async_session
+from app.services.audio_conversion_service import AudioConversionService
+from app.services.audio_generation_service import AudioGenerationService
+from app.services.cloudflare_image_gen import CloudFlareImageGen
+from app.services.deepgram_audio_service import DeepgramAudioService
+from app.services.email_service import EmailService
+from app.services.fcm_service import FirebaseFCMService
+from app.services.langchain_service import LangChainService
+from app.services.maintenance_service import DBMaintenanceService
+from app.services.storage_service import (
+    CloudFlareStorageService,
+    FirebaseStorageService,
+    GoogleDriveStorageService,
+    StorageService,
+)
 
-from app.features.quiz.service import QuizService
+# --- Core Services ---
+from app.core.app_configs.app_config_service import AppConfigService
+from app.core.background_jobs.background_job_service import BackgroundJobService
+from app.core.notifications.notification_service import NotificationService
 
-from app.features.courses.service import (
-    CourseService,
+# --- Feature Services ---
+from app.features.courses.services.course_draft_service import CourseDraftService
+from app.features.courses.services.course_generation_service import CourseGenerationService
+from app.features.courses.services.course_service import (
     CategoryService,
+    CourseService,
     SubCategoryService,
 )
-from app.features.courses.generation_service import CourseGenerationService
-from app.features.lessons.generation_service import LessonGenerationService
-from app.features.lessons.generation_tracker_service import (
-    LessonGenerationTrackerService,
-)
-from app.features.quiz.generation_service import QuizGenerationService
-from app.features.lessons.lecture_service import (
-    LectureConversionService,
-)
+from app.features.courses.services.lecture_conversion_service import LectureConversionService
+from app.features.courses.services.lesson_generation_service import LessonGenerationService
+from app.features.courses.services.lesson_service import LessonService, UserLessonService
+from app.features.courses.services.module_service import ModuleService, UserModuleService
+from app.features.courses.services.quiz_generation_service import QuizGenerationService
+from app.features.courses.services.quiz_service import QuizService
+from app.features.courses.services.review_service import ReviewService
+from app.features.courses.services.streak_service import StreakService
+from app.features.credits.credit_service import CreditService
+from app.features.users.services.auth_service import AuthService
+from app.features.users.services.otp_service import OTPService
+from app.features.users.services.user_service import UserService
+from app.features.admin.admin_service import AdminService
 
-# --- Courses ---
-from app.features.courses.repository import (
-    CourseRepository,
-    UserCourseRepository,
-    CategoryRepository,
-    SubCategoryRepository,
-)
+# ========== Singletons & Infrastructure ==========
 
-# --- Modules ---
-from app.features.modules.repository import ModuleRepository, UserModuleRepository
-from app.features.modules.service import ModuleService, UserModuleService
-
-# --- Lessons ---
-from app.features.lessons.repository import (
-    LessonRepository,
-    UserLessonRepository,
-    LessonAudioRepository,
-)
-from app.features.lessons.service import LessonService, UserLessonService
-
-# --- Notifications ---
-from app.features.notifications.repository import NotificationRepository
-from app.features.notifications.service import NotificationService
-
-# --- Credits ---
-from app.features.credits.repository import CreditRepository
-from app.features.credits.service import CreditService
-
-# --- Subscriptions ---
-from app.features.subscriptions.repository import SubscriptionRepository
-from app.features.subscriptions.usage_repository import SubscriptionUsageRepository
-from app.features.subscriptions.service import SubscriptionService
-from app.features.subscriptions.usage_service import SubscriptionUsageService
-from app.features.subscriptions.google_play_service import GooglePlayService
-
-from app.features.app_configs.repository import AppConfigRepository
-from app.features.app_configs.service import AppConfigService
-from app.features.streaks.repository import StreakRepository
-from app.features.streaks.service import StreakService
-
-# ========== Repositories ==========
-
-
-def get_user_repository(
-    session: AsyncSession = Depends(get_async_session),
-) -> UserRepository:
-    return UserRepository(session)
-
-
-def get_otp_repository(
-    session: AsyncSession = Depends(get_async_session),
-) -> OTPRepository:
-    return OTPRepository(session)
-
-
-def get_review_repository(
-    session: AsyncSession = Depends(get_async_session),
-) -> ReviewRepository:
-    """Dependency for review repository."""
-    return ReviewRepository(session)
-
-
-def get_course_repository(
-    session: AsyncSession = Depends(get_async_session),
-) -> CourseRepository:
-    return CourseRepository(session)
-
-
-def get_module_repository(
-    session: AsyncSession = Depends(get_async_session),
-) -> ModuleRepository:
-    return ModuleRepository(session)
-
-
-def get_lesson_repository(
-    session: AsyncSession = Depends(get_async_session),
-) -> LessonRepository:
-    return LessonRepository(session)
-
-
-def get_lesson_audio_repo(
-    session: AsyncSession = Depends(get_async_session),
-) -> LessonAudioRepository:
-    return LessonAudioRepository(session=session)
-
-
-def get_user_lesson_repository(
-    session: AsyncSession = Depends(get_async_session),
-) -> UserLessonRepository:
-    return UserLessonRepository(session)
-
-
-def get_user_course_repository(
-    session: AsyncSession = Depends(get_async_session),
-) -> UserCourseRepository:
-    return UserCourseRepository(session)
-
-
-def get_category_repository(
-    session: AsyncSession = Depends(get_async_session),
-) -> CategoryRepository:
-    return CategoryRepository(session)
-
-
-def get_subcategory_repository(
-    session: AsyncSession = Depends(get_async_session),
-) -> SubCategoryRepository:
-    return SubCategoryRepository(session)
-
-
-def get_user_module_repository(
-    session: AsyncSession = Depends(get_async_session),
-) -> UserModuleRepository:
-    return UserModuleRepository(session)
-
-
-def get_notification_repository(
-    session: AsyncSession = Depends(get_async_session),
-) -> NotificationRepository:
-    return NotificationRepository(session)
-
-
-def get_credit_repository(
-    session: AsyncSession = Depends(get_async_session),
-) -> CreditRepository:
-    return CreditRepository(session)
-
-
-def get_subscription_repository(
-    session: AsyncSession = Depends(get_async_session),
-) -> SubscriptionRepository:
-    return SubscriptionRepository(session)
-
-
-def get_subscription_usage_repository(
-    session: AsyncSession = Depends(get_async_session),
-) -> SubscriptionUsageRepository:
-    return SubscriptionUsageRepository(session)
-
-
-def get_quiz_repository(
-    session: AsyncSession = Depends(get_async_session),
-) -> QuizRepository:
-    return QuizRepository(session)
-
-
-def get_question_repository(
-    session: AsyncSession = Depends(get_async_session),
-) -> QuestionRepository:
-    return QuestionRepository(session)
-
-
-# ========== Util Services ==========
-
-# Singleton instances
 _settings = settings
 _langchain_service: Optional[LangChainService] = None
+_firebase_storage_service = FirebaseStorageService(_settings)
+_cloudflare_storage_service = CloudFlareStorageService(_settings)
+_google_drive_storage_service = GoogleDriveStorageService(_settings)
+_audio_conversion_service = AudioConversionService()
+_audio_generation_service = AudioGenerationService(_audio_conversion_service, _settings)
+_firebase_fcm_service = FirebaseFCMService(_settings)
+_email_service = EmailService(_settings)
+_image_generation_service = CloudFlareImageGen(_settings)
 
 
 def get_settings() -> Settings:
@@ -215,53 +70,16 @@ def get_settings() -> Settings:
 def get_langchain_service() -> LangChainService:
     global _langchain_service
     if _langchain_service is None:
-        _langchain_service = LangChainService(settings=_settings, backend=_settings.DEFAULT_AI_PROVIDER)
+        _langchain_service = LangChainService(
+            settings=_settings,
+            model=_settings.LLM_MODEL,
+            backend=_settings.DEFAULT_AI_PROVIDER,
+        )
     return _langchain_service
 
 
-def get_course_generation_service(
-    ai_service: LangChainService = Depends(get_langchain_service),
-) -> CourseGenerationService:
-    return CourseGenerationService(ai_service)
-
-
-
-def get_lesson_generation_service(
-    ai_service: LangChainService = Depends(get_langchain_service),
-) -> LessonGenerationService:
-    return LessonGenerationService(ai_service)
-
-
-def get_lesson_generation_tracker_service(
-    session: AsyncSession = Depends(get_async_session),
-) -> LessonGenerationTrackerService:
-    return LessonGenerationTrackerService(session)
-
-
-def get_quiz_generation_service(
-    ai_service: LangChainService = Depends(get_langchain_service),
-) -> QuizGenerationService:
-    return QuizGenerationService(ai_service)
-
-
-# MARK: Lecture Conversion
-def get_lecture_conversion_service(
-    ai_service: LangChainService = Depends(get_langchain_service),
-) -> LectureConversionService:
-    return LectureConversionService(ai_service)
-
-
-def get_google_play_service() -> GooglePlayService:
-    return GooglePlayService()
-
-
-_firebase_storage_service = FirebaseStorageService(_settings)
-_cloudflare_storage_service = CloudFlareStorageService(_settings)
-_google_drive_storage_service = GoogleDriveStorageService(_settings)
-
-
 def get_storage_service() -> StorageService:
-    """Returns the storage service implementation configured in settings (Firebase, R2, or Google Drive)."""
+    """Returns the storage service implementation configured in settings."""
     provider = (_settings.STORAGE_PROVIDER or "firebase").lower()
     if provider in ("r2", "cloudflare"):
         return _cloudflare_storage_service
@@ -282,11 +100,6 @@ def get_google_drive_storage_service() -> GoogleDriveStorageService:
     return _google_drive_storage_service
 
 
-_audio_conversion_service = AudioConversionService()
-_audio_generation_service = AudioGenerationService(_audio_conversion_service, _settings)
-_firebase_fcm_service = FirebaseFCMService(_settings)
-
-
 def get_audio_generation_service() -> AudioGenerationService:
     return _audio_generation_service
 
@@ -304,33 +117,61 @@ def get_fcm_service() -> FirebaseFCMService:
     return _firebase_fcm_service
 
 
-# ========== Normal Services ==========
-
-
-def get_credit_service(
-    repo: CreditRepository = Depends(get_credit_repository),
-) -> CreditService:
-    return CreditService(repo)
-
-
-def get_user_service(
-    repo: UserRepository = Depends(get_user_repository),
-) -> UserService:
-    return UserService(repo)
-
-
-_email_service = EmailService(_settings)
-
-
 def get_email_service() -> EmailService:
     return _email_service
 
 
+def get_image_generation_service() -> CloudFlareImageGen:
+    return _image_generation_service
+
+
+# ========== AI / Generation Services ==========
+
+
+def get_course_generation_service(
+    ai_service: LangChainService = Depends(get_langchain_service),
+) -> CourseGenerationService:
+    return CourseGenerationService(ai_service)
+
+
+def get_lesson_generation_service(
+    ai_service: LangChainService = Depends(get_langchain_service),
+) -> LessonGenerationService:
+    return LessonGenerationService(ai_service)
+
+
+def get_quiz_generation_service(
+    ai_service: LangChainService = Depends(get_langchain_service),
+) -> QuizGenerationService:
+    return QuizGenerationService(ai_service)
+
+
+def get_lecture_conversion_service(
+    ai_service: LangChainService = Depends(get_langchain_service),
+) -> LectureConversionService:
+    return LectureConversionService(ai_service)
+
+
+# ========== Feature & Core Services ==========
+
+
+def get_credit_service(
+    session: AsyncSession = Depends(get_async_session),
+) -> CreditService:
+    return CreditService(session)
+
+
+def get_user_service(
+    session: AsyncSession = Depends(get_async_session),
+) -> UserService:
+    return UserService(session)
+
+
 def get_otp_service(
-    repository: OTPRepository = Depends(get_otp_repository),
+    session: AsyncSession = Depends(get_async_session),
     email_service: EmailService = Depends(get_email_service),
 ) -> OTPService:
-    return OTPService(repository, email_service)
+    return OTPService(session, email_service)
 
 
 def get_auth_service(
@@ -342,104 +183,61 @@ def get_auth_service(
 
 
 def get_review_service(
-    review_repo: ReviewRepository = Depends(get_review_repository),
-    course_repo: CourseRepository = Depends(get_course_repository),
+    session: AsyncSession = Depends(get_async_session),
 ) -> ReviewService:
-    """Dependency for review service."""
-    return ReviewService(review_repo, course_repo)
+    return ReviewService(session)
 
 
 def get_category_service(
-    category_repo: CategoryRepository = Depends(get_category_repository),
+    session: AsyncSession = Depends(get_async_session),
     storage_service: StorageService = Depends(get_storage_service),
 ) -> CategoryService:
-    return CategoryService(category_repo, storage_service)
+    return CategoryService(session, storage_service)
 
 
 def get_subcategory_service(
-    subcategory_repo: SubCategoryRepository = Depends(get_subcategory_repository),
-    category_repo: CategoryRepository = Depends(get_category_repository),
+    session: AsyncSession = Depends(get_async_session),
     storage_service: StorageService = Depends(get_storage_service),
 ) -> SubCategoryService:
-    return SubCategoryService(subcategory_repo, category_repo, storage_service)
-
-
-_image_generation_service = CloudFlareImageGen(_settings)
-
-
-def get_image_generation_service() -> CloudFlareImageGen:
-    return _image_generation_service
+    return SubCategoryService(session, storage_service)
 
 
 def get_course_service(
-    course_repo: CourseRepository = Depends(get_course_repository),
-    module_repo: ModuleRepository = Depends(get_module_repository),
-    lesson_repo: LessonRepository = Depends(get_lesson_repository),
-    user_course_repo: UserCourseRepository = Depends(get_user_course_repository),
-    review_repo: ReviewRepository = Depends(get_review_repository),
-    category_repo: CategoryRepository = Depends(get_category_repository),
-    subcategory_repo: SubCategoryRepository = Depends(get_subcategory_repository),
+    session: AsyncSession = Depends(get_async_session),
     storage_service: StorageService = Depends(get_storage_service),
     image_gen_service: CloudFlareImageGen = Depends(get_image_generation_service),
 ) -> CourseService:
     return CourseService(
-        course_repo,
-        module_repo,
-        lesson_repo,
-        user_course_repo,
-        review_repo,
-        category_repo,
-        subcategory_repo,
-        storage_service,
-        image_gen_service,
+        session=session,
+        storage_service=storage_service,
+        image_gen_service=image_gen_service,
     )
 
 
 def get_module_service(
-    module_repo: ModuleRepository = Depends(get_module_repository),
+    session: AsyncSession = Depends(get_async_session),
 ) -> ModuleService:
-    return ModuleService(module_repo)
+    return ModuleService(session)
 
 
 def get_user_module_service(
-    user_module_repo: UserModuleRepository = Depends(get_user_module_repository),
-    module_repo: ModuleRepository = Depends(get_module_repository),
-    user_course_repo: UserCourseRepository = Depends(get_user_course_repository),
-    lesson_repo: LessonRepository = Depends(get_lesson_repository),
-    user_lesson_repo: UserLessonRepository = Depends(get_user_lesson_repository),
+    session: AsyncSession = Depends(get_async_session),
 ) -> UserModuleService:
-    return UserModuleService(
-        user_module_repository=user_module_repo,
-        module_repository=module_repo,
-        user_course_repository=user_course_repo,
-        lesson_repository=lesson_repo,
-        user_lesson_repository=user_lesson_repo,
-    )
+    return UserModuleService(session)
 
 
 def get_lesson_service(
-    lesson_repo: LessonRepository = Depends(get_lesson_repository),
-    audio_repo: LessonAudioRepository = Depends(get_lesson_audio_repo),
-    user_lesson_repo: UserLessonRepository = Depends(get_user_lesson_repository),
-    course_repo: CourseRepository = Depends(get_course_repository),
-    module_repo: ModuleRepository = Depends(get_module_repository),
-    generation_service: LessonGenerationService = Depends(
-        get_lesson_generation_service
-    ),
+    session: AsyncSession = Depends(get_async_session),
+    generation_service: LessonGenerationService = Depends(get_lesson_generation_service),
     lecture_service: LectureConversionService = Depends(get_lecture_conversion_service),
-    storage_service: StorageService = Depends(get_storage_service),
     audio_gen_service: AudioGenerationService = Depends(get_audio_generation_service),
     deepgram_audio_service: DeepgramAudioService = Depends(get_deepgram_audio_service),
-    audio_conversion_service: AudioConversionService = Depends(
-        get_audio_conversion_service
-    ),
+    storage_service: StorageService = Depends(get_storage_service),
+    audio_conversion_service: AudioConversionService = Depends(get_audio_conversion_service),
+    settings: Settings = Depends(get_settings),
 ) -> LessonService:
     return LessonService(
-        lesson_repository=lesson_repo,
-        lesson_audio_repository=audio_repo,
-        user_lesson_repository=user_lesson_repo,
-        course_repository=course_repo,
-        module_repository=module_repo,
+        session=session,
         generation_service=generation_service,
         lecture_service=lecture_service,
         audio_gen_service=audio_gen_service,
@@ -451,73 +249,37 @@ def get_lesson_service(
 
 
 def get_user_lesson_service(
-    user_lesson_repo: UserLessonRepository = Depends(get_user_lesson_repository),
-    lesson_repo: LessonRepository = Depends(get_lesson_repository),
-    user_course_repo: UserCourseRepository = Depends(get_user_course_repository),
-    user_module_repo: UserModuleRepository = Depends(get_user_module_repository),
+    session: AsyncSession = Depends(get_async_session),
     user_module_service: UserModuleService = Depends(get_user_module_service),
     credit_service: CreditService = Depends(get_credit_service),
 ) -> UserLessonService:
     return UserLessonService(
-        user_lesson_repository=user_lesson_repo,
-        lesson_repository=lesson_repo,
-        user_course_repository=user_course_repo,
-        user_module_repository=user_module_repo,
+        session=session,
         user_module_service=user_module_service,
         credit_service=credit_service,
     )
 
 
 def get_notification_service(
-    notification_repo: NotificationRepository = Depends(get_notification_repository),
+    session: AsyncSession = Depends(get_async_session),
 ) -> NotificationService:
-    return NotificationService(notification_repo)
-
-
-def get_subscription_service(
-    repo: SubscriptionRepository = Depends(get_subscription_repository),
-    usage_repo: SubscriptionUsageRepository = Depends(
-        get_subscription_usage_repository
-    ),
-    google_play: GooglePlayService = Depends(get_google_play_service),
-) -> SubscriptionService:
-    return SubscriptionService(
-        subscription_repository=repo,
-        usage_repository=usage_repo,
-        google_play=google_play,
-    )
-
-
-def get_subscription_usage_service(
-    usage_repo: SubscriptionUsageRepository = Depends(
-        get_subscription_usage_repository
-    ),
-    sub_service: SubscriptionService = Depends(get_subscription_service),
-) -> SubscriptionUsageService:
-    return SubscriptionUsageService(usage_repo, sub_service)
+    return NotificationService(session)
 
 
 def get_db_maintenance_service(
+    session: AsyncSession = Depends(get_async_session),
     storage_service: StorageService = Depends(get_storage_service),
-    audio_repo: LessonAudioRepository = Depends(get_lesson_audio_repo),
-    course_repo: CourseRepository = Depends(get_course_repository),
 ) -> DBMaintenanceService:
-    return DBMaintenanceService(
-        course_repo=course_repo,
-        audio_repo=audio_repo,
-        storage_service=storage_service,
-    )
+    return DBMaintenanceService(session=session, storage_service=storage_service)
 
 
 def get_quiz_service(
-    quiz_repo: QuizRepository = Depends(get_quiz_repository),
-    question_repo: QuestionRepository = Depends(get_question_repository),
+    session: AsyncSession = Depends(get_async_session),
     generation_service: QuizGenerationService = Depends(get_quiz_generation_service),
 ) -> QuizService:
-    return QuizService(quiz_repo, question_repo, generation_service)
+    return QuizService(session, generation_service)
 
 
-# ============= Action Dependencies ============
 def run_db_maintenance_in_bg(
     bg: BackgroundTasks,
     maintenance_service: DBMaintenanceService = Depends(get_db_maintenance_service),
@@ -525,63 +287,42 @@ def run_db_maintenance_in_bg(
     bg.add_task(maintenance_service.run_all_maintenance)
 
 
-# ============= Admin =============
-from app.features.admin.service import AdminService
-
-
 def get_admin_service(
-    user_repo: UserRepository = Depends(get_user_repository),
+    session: AsyncSession = Depends(get_async_session),
     user_service: UserService = Depends(get_user_service),
-    subscription_service: SubscriptionService = Depends(get_subscription_service),
-    subscription_usage_service: SubscriptionUsageService = Depends(
-        get_subscription_usage_service
-    ),
     notification_service: NotificationService = Depends(get_notification_service),
-    course_repo: CourseRepository = Depends(get_course_repository),
-    lesson_repo: LessonRepository = Depends(get_lesson_repository),
-    audio_repo: LessonAudioRepository = Depends(get_lesson_audio_repo),
     storage_service: StorageService = Depends(get_storage_service),
     maintenance_service: DBMaintenanceService = Depends(get_db_maintenance_service),
 ) -> AdminService:
-    """Dependency for admin service."""
     return AdminService(
-        user_repository=user_repo,
+        session=session,
         user_service=user_service,
-        subscription_service=subscription_service,
-        subscription_usage_service=subscription_usage_service,
         notification_service=notification_service,
-        course_repository=course_repo,
-        lesson_repository=lesson_repo,
-        lesson_audio_repository=audio_repo,
         storage_service=storage_service,
         maintenance_service=maintenance_service,
     )
 
 
-# ============= App Configs =============
-def get_app_config_repository(
-    session: AsyncSession = Depends(get_async_session),
-) -> AppConfigRepository:
-    return AppConfigRepository(session)
-
-
 def get_app_config_service(
-    repo: AppConfigRepository = Depends(get_app_config_repository),
-) -> AppConfigService:
-    return AppConfigService(repo)
-
-
-# ============= Streaks =============
-def get_streak_repository(
     session: AsyncSession = Depends(get_async_session),
-) -> StreakRepository:
-    return StreakRepository(session)
+) -> AppConfigService:
+    return AppConfigService(session)
 
 
 def get_streak_service(
-    repo: StreakRepository = Depends(get_streak_repository),
-    user_course_repo: UserCourseRepository = Depends(get_user_course_repository),
-    course_repo: CourseRepository = Depends(get_course_repository),
+    session: AsyncSession = Depends(get_async_session),
     credit_service: CreditService = Depends(get_credit_service),
 ) -> StreakService:
-    return StreakService(repo, user_course_repo, course_repo, credit_service)
+    return StreakService(session, credit_service)
+
+
+def get_background_job_service(
+    session: AsyncSession = Depends(get_async_session),
+) -> BackgroundJobService:
+    return BackgroundJobService(session)
+
+
+def get_course_draft_service(
+    session: AsyncSession = Depends(get_async_session),
+) -> CourseDraftService:
+    return CourseDraftService(session)

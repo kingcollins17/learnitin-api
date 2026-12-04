@@ -2,12 +2,12 @@
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.features.users.models import User
-from app.features.courses.models import Course
-from app.features.modules.models import Module
-from app.features.lessons.models import Lesson
-from app.features.lessons.service import LessonService
-from app.features.lessons.generation_service import LessonGenerationService
+from app.core.models.user import User
+from app.core.models import Course
+from app.core.models.module import Module
+from app.core.models.lesson import Lesson
+from app.features.courses.services.lesson_service import LessonService
+from app.features.courses.services.lesson_generation_service import LessonGenerationService
 
 @pytest.fixture
 async def mock_db_data(db_session: AsyncSession):

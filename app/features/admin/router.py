@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.deps import get_current_active_user
 from app.common.responses import ApiResponse, success_response
-from app.features.users.models import User as UserModel
+from app.core.models.user import User as UserModel
 from app.features.users.schemas import UserResponse
 from app.features.admin.schemas import (
     AdminCourseListResponse,
@@ -20,8 +20,7 @@ from app.features.admin.schemas import (
     AdminNotifyUsersRequest,
     AdminStatsResponse,
 )
-from app.features.admin.service import AdminService
-from app.features.subscriptions.schemas import SubscriptionResponse
+from app.features.admin.admin_service import AdminService
 
 router = APIRouter()
 
