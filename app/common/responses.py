@@ -1,10 +1,9 @@
 """Generic API response models and helpers."""
-from typing import TypeVar, Generic, Optional, Any
+from typing import TypeVar, Generic, Optional, Any, List
 from pydantic import BaseModel, Field
 
 
 T = TypeVar("T")
-
 
 class ApiResponse(BaseModel, Generic[T]):
     """
@@ -25,7 +24,7 @@ class ApiResponse(BaseModel, Generic[T]):
     status_code: int = Field(description="HTTP status code")
     details: str = Field(description="Human-readable message describing the response")
     data: Optional[T] = Field(default=None, description="Response data")
-    background_job_id: Optional[int] = Field(
+    background_job_id: Optional[list[int | None]]  = Field(
         default=None,
         description="Optional background job ID for tracking async generation",
     )
@@ -33,12 +32,19 @@ class ApiResponse(BaseModel, Generic[T]):
     class Config:
         from_attributes = True
 
+E = TypeVar("E")
+class PaginatedData(BaseModel, Generic[E]):
+    items: List[E]
+    page: int
+    per_page: int
+    total: int
+
 
 def success_response(
     data: Any,
     details: str = "Operation successful",
     status_code: int = 200,
-    background_job_id: Optional[int] = None,
+    background_job_id: Optional[list[int | None]] = None,
 ) -> ApiResponse:
     """
     Create a success response.
@@ -72,7 +78,7 @@ def error_response(
     details: str,
     status_code: int = 400,
     data: Any = None,
-    background_job_id: int | None=None,
+    background_job_id: Optional[list[int]]=None,
 ) -> ApiResponse:
     """
     Create an error response.

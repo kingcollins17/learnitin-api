@@ -9,7 +9,6 @@ from app.common.responses import ApiResponse, success_response
 from app.features.users.routers.auth_router import router as auth_router
 from app.features.users.routers.users_router import router as users_router
 from app.features.courses.routers.courses_router import router as courses_router
-from app.features.courses.routers.modules_router import router as modules_router
 from app.features.courses.routers.lessons_router import router as lessons_router
 from app.core.notifications.router import router as notifications_router
 from app.features.courses.routers.quiz_router import router as quiz_router
@@ -83,9 +82,6 @@ app.include_router(
 )
 app.include_router(
     courses_router, prefix=f"{settings.API_V1_PREFIX}/courses", tags=["Courses"]
-)
-app.include_router(
-    modules_router, prefix=f"{settings.API_V1_PREFIX}/modules", tags=["Modules"]
 )
 app.include_router(
     lessons_router, prefix=f"{settings.API_V1_PREFIX}/lessons", tags=["Lessons"]
