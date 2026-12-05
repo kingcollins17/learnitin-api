@@ -4,6 +4,7 @@ import asyncio
 from typing import AsyncGenerator, Generator
 import pytest
 from httpx import AsyncClient, ASGITransport
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 from sqlmodel import SQLModel
 
@@ -13,7 +14,10 @@ from app.common.database.session import get_async_session, attach_asyncpg_utc_no
 
 
 # Test database URL - use a separate test database
-TEST_DATABASE_URL = f"postgresql+asyncpg://{settings.DB_USER}:{settings.DB_PASSWORD}@{settings.DB_HOST}:{settings.DB_PORT}/test_{settings.DB_NAME}?ssl={settings.DB_SSLMODE}"
+_db_url = make_url(settings.DATABASE_URL)
+TEST_DATABASE_URL = _db_url.set(database=f"test_{_db_url.database}").render_as_string(
+    hide_password=False
+)
 
 
 @pytest.fixture(scope="session")
@@ -35,10 +39,11 @@ async def test_engine():
     attach_asyncpg_utc_normalizer(engine)
 
     # Import all models to ensure they're registered
-    from app.features.users.models import User  # noqa: F401
-    from app.features.app_configs.models import AppConfig  # noqa: F401
-    from app.features.streaks.models import CourseProgressEvent, CourseDailyStreak  # noqa: F401
-    from app.features.subscriptions.models import Subscription, SubscriptionUsage  # noqa: F401
+    from app.core.models.user import User  # noqa: F401
+    from app.core.models.app_config import AppConfig  # noqa: F401
+    from app.core.models import Course, Category, SubCategory, CourseDraft  # noqa: F401
+    from app.core.models.streak import CourseProgressEvent, CourseDailyStreak  # noqa: F401
+    from app.core.models.background_job import BackgroundJob  # noqa: F401
 
     # from app.features.otp.models import OTP  # noqa: F401
 

@@ -1,8 +1,8 @@
 """Tests for course generation service."""
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
-from app.features.courses.generation_service import CourseGenerationService
-from app.features.courses.schemas import (
+from app.features.courses.services.course_generation_service import CourseGenerationService
+from app.features.courses.schemas.course import (
     CourseGenerationRequest,
     CourseOutline,
     ModuleOverview,

@@ -93,20 +93,16 @@ async def init_db() -> None:
     from app.common.database.base import SQLModel
 
     # Import all models here to ensure they are registered with SQLModel
-    from app.features.users.models import User  # noqa: F401
-    from app.features.courses.models import Course, Category, SubCategory  # noqa: F401
-    from app.features.modules.models import Module  # noqa: F401
-    from app.features.lessons.models import Lesson, LessonGenerationState  # noqa: F401
-    from app.features.quiz.models import Quiz, Question  # noqa: F401
-
-    from app.features.subscriptions.models import (
-        Subscription,
-        SubscriptionUsage,
-    )  # noqa: F401
-    from app.features.credits.models import CreditLedger  # noqa: F401
-    from app.features.logs.models import Log  # noqa: F401
-    from app.features.app_configs.models import AppConfig  # noqa: F401
-    from app.features.streaks.models import CourseProgressEvent, CourseDailyStreak  # noqa: F401
+    from app.core.models.user import User  # noqa: F401
+    from app.core.models import Course, Category, SubCategory, CourseDraft  # noqa: F401
+    from app.core.models.module import Module  # noqa: F401
+    from app.core.models.lesson import Lesson  # noqa: F401
+    from app.core.models.quiz import Quiz, Question  # noqa: F401
+    from app.core.models.credit import CreditLedger  # noqa: F401
+    from app.core.models.log import Log  # noqa: F401
+    from app.core.models.app_config import AppConfig  # noqa: F401
+    from app.core.models.streak import CourseProgressEvent, CourseDailyStreak  # noqa: F401
+    from app.core.models.background_job import BackgroundJob  # noqa: F401
 
     async with engine.begin() as conn:
         # Create all tables

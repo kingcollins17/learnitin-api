@@ -25,14 +25,6 @@ class Settings(BaseSettings):
 
     # Database - PostgreSQL Configuration
     DATABASE_URL: str = Field(default="")
-    DB_HOST: str = Field(default="localhost")
-    DB_PORT: int = Field(default=5432)
-    DB_USER: str = Field(default="postgres")
-    DB_PASSWORD: str = Field(default="")
-    DB_NAME: str = Field(default="learnitin_db")
-    DB_SSLMODE: str = Field(default="prefer")
-    DB_ROOT_USER: str = Field(default="postgres")
-    DB_ROOT_PASSWORD: str = Field(default="")
 
     @field_validator("DATABASE_URL", mode="before")
     @classmethod
@@ -49,8 +41,8 @@ class Settings(BaseSettings):
         return value
 
     # Database Connection Pool Settings
-    DB_POOL_SIZE: int = Field(default=5)
-    DB_MAX_OVERFLOW: int = Field(default=10)
+    DB_POOL_SIZE: int = Field(default=2)
+    DB_MAX_OVERFLOW: int = Field(default=2)
     DB_ECHO: bool = Field(default=False)
 
     # OpenAI / LangChain
@@ -70,6 +62,9 @@ class Settings(BaseSettings):
 
     # Audio Provider
     DEFAULT_AUDIO_PROVIDER: str = Field(default="deepgram")
+
+
+    LLM_MODEL: str='gemini-3.5-flash-lite'
 
     # Email
     EMAIL_FROM: str = Field(default="noreply@learnitin.online")
@@ -108,6 +103,7 @@ class Settings(BaseSettings):
     # Google Play
     GOOGLE_PLAY_PACKAGE_NAME: str = Field(default="com.learnitin.learnitin")
     GOOGLE_PLAY_MOCK: bool = Field(default=False)
+
 
     # Google Auth
     GOOGLE_CLIENT_ID: str = Field(default="")

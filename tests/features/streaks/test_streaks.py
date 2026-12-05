@@ -5,11 +5,11 @@ from datetime import date, datetime, timedelta, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 from zoneinfo import ZoneInfo
 
-from app.features.streaks.models import CourseDailyStreak, CourseProgressEvent
-from app.features.streaks.repository import StreakRepository
-from app.features.streaks.service import StreakService
-from app.features.courses.repository import CourseRepository, UserCourseRepository
-from app.features.courses.models import Course, UserCourse, ProgressStatus
+from app.core.models.streak import CourseDailyStreak, CourseProgressEvent
+from app.features.courses.repositories.streak_repository import StreakRepository
+from app.features.courses.services.streak_service import StreakService
+from app.features.courses.repositories.course_repository import CourseRepository, UserCourseRepository
+from app.core.models import Course, UserCourse, ProgressStatus
 
 
 @pytest.mark.asyncio
@@ -22,7 +22,7 @@ async def test_streak_calculations(db_session: AsyncSession):
     service = StreakService(streak_repo, user_course_repo, course_repo)
 
     # Create user and course in DB to satisfy foreign keys
-    from app.features.users.models import User
+    from app.core.models.user import User
     user = User(email="streaktest@example.com", username="streaktest", hashed_password="pw")
     db_session.add(user)
     await db_session.flush()

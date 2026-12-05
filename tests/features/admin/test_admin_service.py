@@ -9,14 +9,13 @@ from datetime import datetime, timezone, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch, PropertyMock
 from fastapi import HTTPException
 
-from app.features.admin.service import AdminService
+from app.features.admin.admin_service import AdminService
 from app.features.admin.schemas import AdminUserListResponse, AdminStatsResponse
 from app.features.users.schemas import UserResponse
-from app.features.users.models import User
-from app.features.courses.models import Course
-from app.features.lessons.models import Lesson, LessonAudio
-from app.features.subscriptions.models import Subscription, SubscriptionStatus
-from app.features.notifications.models import NotificationType
+from app.core.models.user import User
+from app.core.models import Course
+from app.core.models.lesson import Lesson, LessonAudio
+from app.core.models.notification import NotificationType
 from app.common.events.schemas import NotificationMulticastPushEvent
 
 
@@ -24,11 +23,11 @@ from app.common.events.schemas import NotificationMulticastPushEvent
 
 
 @pytest.fixture
-def mock_user_repository():
-    """Mock user repository."""
-    repo = AsyncMock()
-    repo.session = AsyncMock()
-    return repo
+def mock_session():
+    """Mock AsyncSession."""
+    session = AsyncMock()
+    session.add = MagicMock()
+    return session
 
 
 @pytest.fixture
@@ -38,39 +37,8 @@ def mock_user_service():
 
 
 @pytest.fixture
-def mock_subscription_service():
-    """Mock subscription service."""
-    svc = AsyncMock()
-    svc.subscription_repository = AsyncMock()
-    svc.subscription_repository.deactivate_all_for_user = AsyncMock(return_value=1)
-    svc._finalize_and_notify = AsyncMock()
-    svc.create_free_subscription = AsyncMock()
-    return svc
-
-
-@pytest.fixture
 def mock_notification_service():
     """Mock notification service."""
-    return AsyncMock()
-
-
-@pytest.fixture
-def mock_course_repository():
-    """Mock course repository."""
-    repo = AsyncMock()
-    repo.session = AsyncMock()
-    return repo
-
-
-@pytest.fixture
-def mock_lesson_repository():
-    """Mock lesson repository."""
-    return AsyncMock()
-
-
-@pytest.fixture
-def mock_lesson_audio_repository():
-    """Mock lesson audio repository."""
     return AsyncMock()
 
 
@@ -89,36 +57,18 @@ def mock_maintenance_service():
 
 
 @pytest.fixture
-def mock_subscription_usage_service():
-    """Mock subscription usage service."""
-    svc = AsyncMock()
-    svc.get_usage = AsyncMock()
-    return svc
-
-
-@pytest.fixture
 def admin_service(
-    mock_user_repository,
+    mock_session,
     mock_user_service,
-    mock_subscription_service,
-    mock_subscription_usage_service,
     mock_notification_service,
-    mock_course_repository,
-    mock_lesson_repository,
-    mock_lesson_audio_repository,
     mock_storage_service,
     mock_maintenance_service,
 ):
     """Create AdminService with all mocked dependencies."""
     return AdminService(
-        user_repository=mock_user_repository,
+        session=mock_session,
         user_service=mock_user_service,
-        subscription_service=mock_subscription_service,
-        subscription_usage_service=mock_subscription_usage_service,
         notification_service=mock_notification_service,
-        course_repository=mock_course_repository,
-        lesson_repository=mock_lesson_repository,
-        lesson_audio_repository=mock_lesson_audio_repository,
         storage_service=mock_storage_service,
         maintenance_service=mock_maintenance_service,
     )
@@ -167,25 +117,6 @@ def _make_audio(
         audio_url=audio_url,
         order=0,
         created_at=datetime.now(timezone.utc),
-    )
-
-
-def _make_subscription(
-    id: int = 1,
-    user_id: int = 1,
-    product_id: str = "premium_monthly",
-    status: SubscriptionStatus = SubscriptionStatus.ACTIVE,
-) -> Subscription:
-    """Helper to create a Subscription model instance."""
-    return Subscription(
-        id=id,
-        user_id=user_id,
-        product_id=product_id,
-        status=status,
-        expiry_time=datetime.now(timezone.utc) + timedelta(days=30),
-        auto_renew=False,
-        created_at=datetime.now(timezone.utc),
-        updated_at=datetime.now(timezone.utc),
     )
 
 
@@ -266,45 +197,14 @@ class TestAdminUserManagement:
         assert result.page == 3
 
     async def test_get_user_found(self, admin_service):
-        """get_user should return UserResponse with subscription/usage populated."""
+        """get_user should return UserResponse."""
         user = _make_user(id=1, email="test@test.com")
-        sub = Subscription(
-            id=10, 
-            user_id=1, 
-            product_id="premium_monthly", 
-            status=SubscriptionStatus.ACTIVE,
-            expiry_time=datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=30),
-            created_at=datetime.now(timezone.utc).replace(tzinfo=None),
-            updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
-        )
-        usage_mock = MagicMock(
-            id=1, subscription_id=10, year=2024, month=4,
-            learning_journeys_used=5, lessons_used=10, audio_lessons_used=3
-        )
-
         admin_service.user_repository.get_by_id = AsyncMock(return_value=user)
-        admin_service.subscription_service.get_active_subscription = AsyncMock(return_value=sub)
-        admin_service.subscription_usage_service.get_usage = AsyncMock(return_value=usage_mock)
 
         result = await admin_service.get_user(1)
 
         assert isinstance(result, UserResponse)
         assert result.id == 1
-        assert result.subscription is not None
-        assert result.subscription.product_id == "premium_monthly"
-        assert result.subscription.usage is not None
-        assert result.subscription.usage.lessons_used == 10
-
-    async def test_get_user_found_no_subscription(self, admin_service):
-        """get_user should return UserResponse even if no active subscription exists."""
-        user = _make_user(id=1)
-        admin_service.user_repository.get_by_id = AsyncMock(return_value=user)
-        admin_service.subscription_service.get_active_subscription = AsyncMock(return_value=None)
-
-        result = await admin_service.get_user(1)
-
-        assert result.id == 1
-        assert result.subscription is None
 
     async def test_get_user_not_found(self, admin_service):
         """get_user should raise 404 when user doesn't exist."""
@@ -474,109 +374,6 @@ class TestAdminUserManagement:
 
         assert result.total == 1
         assert len(result.items) == 1
-
-
-# ========== Subscription Management Tests ==========
-
-
-@pytest.mark.asyncio
-class TestAdminSubscriptionManagement:
-    """Tests for admin premium subscription operations."""
-
-    async def test_grant_premium_success(self, admin_service):
-        """grant_premium should create a new active subscription."""
-        user = _make_user(id=10)
-        admin_service.user_repository.get_by_id = AsyncMock(return_value=user)
-
-        expected_sub = _make_subscription(user_id=10)
-        admin_service.subscription_service._finalize_and_notify = AsyncMock(
-            return_value=expected_sub
-        )
-
-        admin_service.notification_service.create_notification = AsyncMock()
-        result = await admin_service.grant_premium(user_id=10, duration_days=30)
-
-        assert result.user_id == 10
-        assert result.status == SubscriptionStatus.ACTIVE
-
-        # Verify deactivation of old subs was called
-        admin_service.subscription_service.subscription_repository.deactivate_all_for_user.assert_called_once_with(10)
-
-        # Verify _finalize_and_notify was called with correct args
-        call_args = admin_service.subscription_service._finalize_and_notify.call_args
-        assert call_args.kwargs.get("dispatch_notification") is False
-        admin_service.notification_service.create_notification.assert_called_once()
-
-    async def test_grant_premium_with_custom_product_id(self, admin_service):
-        """grant_premium should use the provided product_id (same as Google Play)."""
-        user = _make_user(id=10)
-        admin_service.user_repository.get_by_id = AsyncMock(return_value=user)
-
-        expected_sub = _make_subscription(user_id=10, product_id="premium_yearly")
-        admin_service.subscription_service._finalize_and_notify = AsyncMock(
-            return_value=expected_sub
-        )
-
-        await admin_service.grant_premium(
-            user_id=10, duration_days=365, product_id="premium_yearly"
-        )
-
-        call_args = admin_service.subscription_service._finalize_and_notify.call_args
-        sub_arg = call_args.args[0] if call_args.args else call_args.kwargs.get("sub")
-        assert sub_arg.product_id == "premium_yearly"
-
-    async def test_grant_premium_custom_duration(self, admin_service):
-        """grant_premium should use the custom duration."""
-        user = _make_user(id=10)
-        admin_service.user_repository.get_by_id = AsyncMock(return_value=user)
-
-        expected_sub = _make_subscription(user_id=10)
-        admin_service.subscription_service._finalize_and_notify = AsyncMock(
-            return_value=expected_sub
-        )
-
-        await admin_service.grant_premium(user_id=10, duration_days=90)
-
-        call_args = admin_service.subscription_service._finalize_and_notify.call_args
-        sub_arg = call_args.args[0] if call_args.args else call_args.kwargs.get("sub")
-        # Check expiry is roughly 90 days from now
-        expected_min = datetime.now(timezone.utc) + timedelta(days=89)
-        assert sub_arg.expiry_time >= expected_min.replace(tzinfo=None)
-
-    async def test_grant_premium_user_not_found(self, admin_service):
-        """grant_premium should raise 404 for nonexistent user."""
-        admin_service.user_repository.get_by_id = AsyncMock(return_value=None)
-
-        with pytest.raises(HTTPException) as exc_info:
-            await admin_service.grant_premium(user_id=999)
-        assert exc_info.value.status_code == 404
-
-    async def test_revoke_premium_success(self, admin_service):
-        """revoke_premium should create a free subscription."""
-        user = _make_user(id=10)
-        admin_service.user_repository.get_by_id = AsyncMock(return_value=user)
-
-        free_sub = _make_subscription(user_id=10, product_id="free")
-        admin_service.subscription_service.create_free_subscription = AsyncMock(
-            return_value=free_sub
-        )
-
-        admin_service.notification_service.create_notification = AsyncMock()
-        result = await admin_service.revoke_premium(user_id=10)
-
-        assert result.product_id == "free"
-        admin_service.notification_service.create_notification.assert_called_once()
-        admin_service.subscription_service.create_free_subscription.assert_called_once_with(
-            10, dispatch_notification=False
-        )
-
-    async def test_revoke_premium_user_not_found(self, admin_service):
-        """revoke_premium should raise 404 for nonexistent user."""
-        admin_service.user_repository.get_by_id = AsyncMock(return_value=None)
-
-        with pytest.raises(HTTPException) as exc_info:
-            await admin_service.revoke_premium(user_id=999)
-        assert exc_info.value.status_code == 404
 
 
 # ========== Course Management Tests ==========
@@ -761,7 +558,7 @@ class TestAdminNotificationManagement:
             return_value=mock_result
         )
 
-        with patch("app.features.admin.service.event_bus") as mock_bus:
+        with patch("app.features.admin.admin_service.event_bus") as mock_bus:
             mock_bus.dispatch = AsyncMock()
             result = await admin_service.broadcast_notification(
                 title="System Update",
@@ -785,7 +582,7 @@ class TestAdminNotificationManagement:
             return_value=mock_result
         )
 
-        with patch("app.features.admin.service.event_bus") as mock_bus:
+        with patch("app.features.admin.admin_service.event_bus") as mock_bus:
             mock_bus.dispatch = AsyncMock()
             result = await admin_service.broadcast_notification(
                 title="Test", message="Test"
@@ -832,7 +629,7 @@ class TestAdminNotificationManagement:
 
         admin_service.user_repository.get_by_id = AsyncMock(side_effect=mock_get_by_id)
 
-        with patch("app.features.admin.service.event_bus") as mock_bus:
+        with patch("app.features.admin.admin_service.event_bus") as mock_bus:
             mock_bus.dispatch = AsyncMock()
             result = await admin_service.notify_users(
                 user_ids=[1, 2, 3],
@@ -852,7 +649,7 @@ class TestAdminNotificationManagement:
         """notify_users with all invalid IDs should report all as failed."""
         admin_service.user_repository.get_by_id = AsyncMock(return_value=None)
 
-        with patch("app.features.admin.service.event_bus") as mock_bus:
+        with patch("app.features.admin.admin_service.event_bus") as mock_bus:
             mock_bus.dispatch = AsyncMock()
             result = await admin_service.notify_users(
                 user_ids=[100, 200],
@@ -866,7 +663,7 @@ class TestAdminNotificationManagement:
 
     async def test_notify_users_empty_list(self, admin_service):
         """notify_users with empty list should succeed with 0 sent."""
-        with patch("app.features.admin.service.event_bus") as mock_bus:
+        with patch("app.features.admin.admin_service.event_bus") as mock_bus:
             mock_bus.dispatch = AsyncMock()
             result = await admin_service.notify_users(
                 user_ids=[],

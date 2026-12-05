@@ -4,8 +4,8 @@ from pydantic import BaseModel
 from typing import Optional, List
 from datetime import datetime
 from app.features.users.schemas import UserResponse
-from app.features.courses.schemas import CourseResponse
-from app.features.notifications.models import NotificationType
+from app.features.courses.schemas.course import CourseResponse
+from app.core.models.notification import NotificationType
 
 
 # ========== Course Management ==========

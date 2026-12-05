@@ -1,13 +1,13 @@
 """Tests for user progress tracking models and repositories."""
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.features.users.models import User
-from app.features.courses.models import Course, UserCourse, ProgressStatus
-from app.features.modules.models import Module, UserModule
-from app.features.lessons.models import Lesson, UserLesson
-from app.features.courses.repository import UserCourseRepository
-from app.features.modules.repository import UserModuleRepository
-from app.features.lessons.repository import UserLessonRepository
+from app.core.models.user import User
+from app.core.models import Course, UserCourse, ProgressStatus
+from app.core.models.module import Module, UserModule
+from app.core.models.lesson import Lesson, UserLesson
+from app.features.courses.repositories.course_repository import UserCourseRepository
+from app.features.courses.repositories.module_repository import UserModuleRepository
+from app.features.courses.repositories.lesson_repository import UserLessonRepository
 
 @pytest.fixture
 async def sample_data(db_session: AsyncSession):

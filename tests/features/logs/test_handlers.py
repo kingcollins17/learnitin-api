@@ -3,8 +3,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from app.common.events import event_bus, LogEvent, LogLevel
-from app.features.logs.models import Log
-from app.features.logs.handlers import handle_log_event
+from app.core.models.log import Log
+from app.core.logs.handlers import handle_log_event
 
 
 @pytest.mark.asyncio

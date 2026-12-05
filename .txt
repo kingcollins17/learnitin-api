@@ -17,3 +17,5 @@ curl https://api.deepseek.com/chat/completions \
         "reasoning_effort": "high",
         "stream": false
       }'
+
+eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxIiwiZXhwIjoxODIyMzc0NDQ4fQ.K92IxfduaLEJsLoEeOtdDzY0Ch9fcH8bUdTOmGLvl94

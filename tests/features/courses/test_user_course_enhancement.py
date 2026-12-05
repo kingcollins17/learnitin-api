@@ -1,10 +1,10 @@
 """Tests for UserCourse enhancements."""
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.features.users.models import User
-from app.features.courses.models import Course, UserCourse
-from app.features.lessons.models import Lesson
-from app.features.modules.models import Module
+from app.core.models.user import User
+from app.core.models import Course, UserCourse
+from app.core.models.lesson import Lesson
+from app.core.models.module import Module
 
 @pytest.mark.asyncio
 async def test_user_course_current_lesson(db_session: AsyncSession):
@@ -50,18 +50,18 @@ async def test_user_course_current_lesson(db_session: AsyncSession):
 @pytest.mark.asyncio
 async def test_update_user_course_lessons_count(db_session: AsyncSession):
     """Test CourseService.update_user_course_lessons_count method."""
-    from app.features.courses.service import CourseService
-    from app.features.courses.repository import (
+    from app.features.courses.services.course_service import CourseService
+    from app.features.courses.repositories.course_repository import (
         CourseRepository,
         UserCourseRepository,
         CategoryRepository,
         SubCategoryRepository,
     )
-    from app.features.modules.repository import ModuleRepository
-    from app.features.lessons.repository import LessonRepository
+    from app.features.courses.repositories.module_repository import ModuleRepository
+    from app.features.courses.repositories.lesson_repository import LessonRepository
     from unittest.mock import MagicMock
-    from app.features.lessons.models import UserLesson
-    from app.features.courses.models import ProgressStatus
+    from app.core.models.lesson import UserLesson
+    from app.core.models import ProgressStatus
     from fastapi import HTTPException
 
     # Setup

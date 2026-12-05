@@ -3,7 +3,7 @@
 import pytest
 from fastapi import status, WebSocketDisconnect
 
-from app.features.notifications.ws_manager import NotificationWebSocketManager
+from app.core.notifications.ws_manager import NotificationWebSocketManager
 from app.common.events.schemas import NotificationInAppPushEvent, NotificationMulticastPushEvent, InAppEventType
 
 

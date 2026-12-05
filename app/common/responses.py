@@ -25,6 +25,10 @@ class ApiResponse(BaseModel, Generic[T]):
     status_code: int = Field(description="HTTP status code")
     details: str = Field(description="Human-readable message describing the response")
     data: Optional[T] = Field(default=None, description="Response data")
+    background_job_id: Optional[int] = Field(
+        default=None,
+        description="Optional background job ID for tracking async generation",
+    )
     
     class Config:
         from_attributes = True
@@ -33,7 +37,8 @@ class ApiResponse(BaseModel, Generic[T]):
 def success_response(
     data: Any,
     details: str = "Operation successful",
-    status_code: int = 200
+    status_code: int = 200,
+    background_job_id: Optional[int] = None,
 ) -> ApiResponse:
     """
     Create a success response.
@@ -58,14 +63,16 @@ def success_response(
     return ApiResponse(
         status_code=status_code,
         details=details,
-        data=data
+        data=data,
+        background_job_id=background_job_id,
     )
 
 
 def error_response(
     details: str,
     status_code: int = 400,
-    data: Any = None
+    data: Any = None,
+    background_job_id: int | None=None,
 ) -> ApiResponse:
     """
     Create an error response.
@@ -89,5 +96,6 @@ def error_response(
     return ApiResponse(
         status_code=status_code,
         details=details,
-        data=data
+        data=data,
+        background_job_id=background_job_id,
     )

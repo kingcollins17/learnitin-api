@@ -1,8 +1,8 @@
 """Tests for Course model enhancements."""
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.features.users.models import User
-from app.features.courses.models import Course, LearningPace, CourseLevel
+from app.core.models.user import User
+from app.core.models import Course, LearningPace, CourseLevel
 
 @pytest.mark.asyncio
 async def test_course_enhancements(db_session: AsyncSession):

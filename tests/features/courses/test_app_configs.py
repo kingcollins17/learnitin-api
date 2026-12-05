@@ -1,7 +1,7 @@
 import pytest
 from datetime import datetime, timezone
-from app.features.app_configs.models import AppConfig
-from app.features.app_configs.schemas import AppConfigResponse
+from app.core.models.app_config import AppConfig
+from app.core.app_configs.schemas import AppConfigResponse
 
 
 def test_app_config_response_validation():
