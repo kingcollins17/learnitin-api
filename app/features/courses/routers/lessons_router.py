@@ -19,7 +19,6 @@ from sqlmodel import select
 from app.common.database.session import get_async_session
 from app.common.dependencies import (
     get_lesson_service,
-    get_user_lesson_service,
     get_notification_service,
     get_credit_service,
     get_streak_service,
@@ -53,7 +52,7 @@ from app.features.courses.schemas.lesson import (
     CompleteLessonResponse,
     TrackedLessonsResponse,
 )
-from app.features.courses.services.lesson_service import LessonService, UserLessonService
+from app.features.courses.services.lesson_service import LessonService
 from app.features.credits.credit_service import CreditService
 
 
@@ -76,10 +75,8 @@ async def get_lesson_content(
     lesson_id: int,
     background_tasks: BackgroundTasks,
     service: LessonService = Depends(get_lesson_service),
-    user_lesson_service: UserLessonService = Depends(get_user_lesson_service),
-    notification_service: NotificationService = Depends(get_notification_service),
+    session: AsyncSession = Depends(get_async_session),
     current_user: User = Depends(get_current_active_user),
-    credit_service: CreditService = Depends(get_credit_service),
     background_job_service: BackgroundJobService = Depends(get_background_job_service),
 ):
     """
@@ -98,7 +95,7 @@ async def get_lesson_content(
             )
 
         # Check if lesson is unlocked for the user
-        user_lesson = await user_lesson_service.get_by_user_and_lesson(
+        user_lesson = await service.get_by_user_and_lesson(
             user_id=current_user.id, lesson_id=lesson_id
         )
 
@@ -128,9 +125,7 @@ async def get_lesson_content(
                 background_tasks.add_task(
                     generate_lesson_content_background,
                     lesson_id=lesson_id,
-                    lesson_service=service,
-                    notification_service=notification_service,
-                    credit_service=credit_service,
+                    session=session,
                     user_id=current_user.id,
                     course_id=lesson.course_id,
                     module_id=lesson.module_id,
@@ -166,13 +161,10 @@ async def start_lesson(
     background_tasks: BackgroundTasks,
     timezone: str = Query("UTC", description="User local timezone"),
     lesson_service: LessonService = Depends(get_lesson_service),
-    user_lesson_service: UserLessonService = Depends(get_user_lesson_service),
-    notification_service: NotificationService = Depends(get_notification_service),
     streak_service: StreakService = Depends(get_streak_service),
-    session=Depends(get_async_session),
+    session: AsyncSession = Depends(get_async_session),
     current_user: User = Depends(get_current_active_user),
     _credits: User = Depends(HasSufficientLessonCredits("content")),
-    credit_service: CreditService = Depends(get_credit_service),
     bg_job_service: BackgroundJobService = Depends(get_background_job_service),
 ):
     """
@@ -193,7 +185,7 @@ async def start_lesson(
             )
 
         # Check if user is enrolled in the course
-        is_enrolled = await user_lesson_service.is_user_enrolled(
+        is_enrolled = await lesson_service.is_user_enrolled(
             user_id=current_user.id, course_id=lesson.course_id
         )
 
@@ -204,14 +196,14 @@ async def start_lesson(
             )
 
         # 2. Start the lesson (create record), sets is lesson unlocked, audio unlocked and quiz unlocked all to True
-        user_lesson = await user_lesson_service.start_lesson(
+        user_lesson = await lesson_service.start_lesson(
             user_id=current_user.id,
             lesson_id=lesson_id,
             module_id=lesson.module_id,
             course_id=lesson.course_id,
            
         )
-        await user_lesson_service.commit_all()
+        await lesson_service.commit_all()
 
         # Log streak progress event
         await streak_service.log_progress_event(
@@ -246,9 +238,7 @@ async def start_lesson(
                 background_tasks.add_task(
                     generate_lesson_content_background,
                     lesson_id=lesson_id,
-                    lesson_service=lesson_service,
-                    notification_service=notification_service,
-                    credit_service=credit_service,
+                    session=session,
                     user_id=current_user.id,
                     course_id=lesson.course_id,
                     module_id=lesson.module_id,
@@ -284,7 +274,7 @@ async def start_lesson(
 async def get_user_lessons_list(
     module_id: int | None = Query(None, description="Filter by module ID"),
     course_id: int | None = Query(None, description="Filter by course ID"),
-    service: UserLessonService = Depends(get_user_lesson_service),
+    service: LessonService = Depends(get_lesson_service),
     current_user: User = Depends(get_current_active_user),
 ):
     """
@@ -345,7 +335,7 @@ async def get_user_lessons_list(
 @router.get("/user/lessons/detail", response_model=ApiResponse[UserLessonResponse])
 async def get_user_lesson_detail(
     lesson_id: int = Query(..., description="ID of the lesson"),
-    service: UserLessonService = Depends(get_user_lesson_service),
+    service: LessonService = Depends(get_lesson_service),
     current_user: User = Depends(get_current_active_user),
 ):
     """
@@ -380,7 +370,7 @@ async def get_user_lesson_detail(
 async def complete_quiz(
     lesson_id: int = Query(..., description="ID of the lesson"),
     timezone: str = Query("UTC", description="User local timezone"),
-    service: UserLessonService = Depends(get_user_lesson_service),
+    service: LessonService = Depends(get_lesson_service),
     streak_service: StreakService = Depends(get_streak_service),
     current_user: User = Depends(get_current_active_user),
 ):
@@ -426,7 +416,7 @@ async def complete_quiz(
 async def complete_lesson(
     lesson_id: int = Query(..., description="ID of the lesson"),
     timezone: str = Query("UTC", description="User local timezone"),
-    service: UserLessonService = Depends(get_user_lesson_service),
+    service: LessonService = Depends(get_lesson_service),
     streak_service: StreakService = Depends(get_streak_service),
     current_user: User = Depends(get_current_active_user),
 ):
@@ -490,8 +480,8 @@ async def get_lesson_audios(
     background_tasks: BackgroundTasks,
     provider: Optional[str] = Query(None, description="Audio TTS provider ('google' or 'deepgram')"),
     service: LessonService = Depends(get_lesson_service),
+    session: AsyncSession = Depends(get_async_session),
     current_user: User = Depends(get_current_active_user),
-    credit_service: CreditService = Depends(get_credit_service),
     background_job_service: BackgroundJobService = Depends(get_background_job_service),
 ):
     """
@@ -531,8 +521,7 @@ async def get_lesson_audios(
                     background_tasks.add_task(
                         generate_audio_background,
                         lesson_id=lesson_id,
-                        lesson_service=service,
-                        credit_service=credit_service,
+                        session=session,
                         user_id=current_user.id,
                         provider=provider,
                         background_job_id=background_job_id,
@@ -565,9 +554,7 @@ async def get_lesson_quiz(
     background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_active_user),
     session: AsyncSession = Depends(get_async_session),
-    service: QuizService = Depends(get_quiz_service),
-    user_lesson_service: UserLessonService = Depends(get_user_lesson_service),
-    notification_service: NotificationService = Depends(get_notification_service),
+    lesson_service: LessonService = Depends(get_lesson_service),
     background_job_service: BackgroundJobService = Depends(get_background_job_service),
 ):
     """
@@ -577,9 +564,8 @@ async def get_lesson_quiz(
     """
     try:
         assert current_user.id, "User ID cannot be None"
-        # 1. Check if the quiz is unlocked for the user. If not, unlock it.
-        # This must happen before checking if the quiz exists or generating it.
-        user_lesson = await user_lesson_service.get_user_lesson(
+        # 1. Check if the quiz is unlocked for the user.
+        user_lesson = await lesson_service.get_user_lesson(
             user_id=current_user.id,
             lesson_id=lesson_id,
         )
@@ -631,8 +617,7 @@ async def get_lesson_quiz(
                 background_tasks.add_task(
                     generate_quiz_background,
                     lesson_id=lesson_id,
-                    quiz_service=service,
-                    notification_service=notification_service,
+                    session=session,
                     user_id=current_user.id,
                     background_job_id=background_job_id,
                 )

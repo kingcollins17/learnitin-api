@@ -37,8 +37,8 @@ from app.features.courses.services.course_service import (
 )
 from app.features.courses.services.lecture_conversion_service import LectureConversionService
 from app.features.courses.services.lesson_generation_service import LessonGenerationService
-from app.features.courses.services.lesson_service import LessonService, UserLessonService
-from app.features.courses.services.module_service import ModuleService, UserModuleService
+from app.features.courses.services.lesson_service import LessonService
+from app.features.courses.services.module_service import ModuleService
 from app.features.courses.services.quiz_generation_service import QuizGenerationService
 from app.features.courses.services.quiz_service import QuizService
 from app.features.courses.services.review_service import ReviewService
@@ -220,43 +220,25 @@ def get_module_service(
     return ModuleService(session)
 
 
-def get_user_module_service(
-    session: AsyncSession = Depends(get_async_session),
-) -> UserModuleService:
-    return UserModuleService(session)
-
-
 def get_lesson_service(
     session: AsyncSession = Depends(get_async_session),
-    generation_service: LessonGenerationService = Depends(get_lesson_generation_service),
     lecture_service: LectureConversionService = Depends(get_lecture_conversion_service),
     audio_gen_service: AudioGenerationService = Depends(get_audio_generation_service),
     deepgram_audio_service: DeepgramAudioService = Depends(get_deepgram_audio_service),
     storage_service: StorageService = Depends(get_storage_service),
     audio_conversion_service: AudioConversionService = Depends(get_audio_conversion_service),
     settings: Settings = Depends(get_settings),
+    module_service: ModuleService = Depends(get_module_service),
 ) -> LessonService:
     return LessonService(
         session=session,
-        generation_service=generation_service,
         lecture_service=lecture_service,
         audio_gen_service=audio_gen_service,
         deepgram_audio_service=deepgram_audio_service,
         storage_service=storage_service,
         audio_conversion_service=audio_conversion_service,
         settings=settings,
-    )
-
-
-def get_user_lesson_service(
-    session: AsyncSession = Depends(get_async_session),
-    user_module_service: UserModuleService = Depends(get_user_module_service),
-    credit_service: CreditService = Depends(get_credit_service),
-) -> UserLessonService:
-    return UserLessonService(
-        session=session,
-        user_module_service=user_module_service,
-        credit_service=credit_service,
+        module_service=module_service,
     )
 
 
