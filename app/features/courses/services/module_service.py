@@ -1,7 +1,7 @@
 """Module business logic and service layer."""
 
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import Optional
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
@@ -13,74 +13,7 @@ from app.core.models.module import Module, UserModule
 
 
 class ModuleService(Commitable):
-    """Service for module write operations."""
-
-    def __init__(self, session: AsyncSession):
-        self.session = session
-
-    async def commit_all(self) -> None:
-        """Commit the active database session."""
-        await self.session.commit()
-
-    async def get_modules_by_course(
-        self, course_id: int, page: int = 1, per_page: int = 100
-    ) -> List[Module]:
-        """Get all modules for a specific course."""
-        skip = (page - 1) * per_page
-        result = await self.session.execute(
-            select(Module)
-            .where(col(Module.course_id) == course_id)
-            .order_by(col(Module.order))
-            .offset(skip)
-            .limit(per_page)
-        )
-        return list(result.scalars().all())
-
-    async def get_module_by_id(self, module_id: int) -> Optional[Module]:
-        """Get module by ID."""
-        return await self.session.get(Module, module_id)
-
-    async def create_module(self, module_data: dict) -> Module:
-        """Create a new module."""
-        module = Module(**module_data)
-        self.session.add(module)
-        await self.session.flush()
-        await self.session.refresh(module)
-        return module
-
-    async def update_module(self, module_id: int, module_update: dict) -> Module:
-        """Update a module."""
-        module = await self.session.get(Module, module_id)
-        if not module:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Module not found",
-            )
-
-        for field, value in module_update.items():
-            if value is not None and hasattr(module, field):
-                setattr(module, field, value)
-
-        module.updated_at = datetime.now(timezone.utc)
-        self.session.add(module)
-        await self.session.flush()
-        await self.session.refresh(module)
-        return module
-
-    async def delete_module(self, module_id: int) -> None:
-        """Delete a module."""
-        module = await self.session.get(Module, module_id)
-        if not module:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Module not found",
-            )
-        await self.session.delete(module)
-        await self.session.flush()
-
-
-class UserModuleService(Commitable):
-    """Service for user module progress write operations."""
+    """Service for module and user module progress operations."""
 
     def __init__(self, session: AsyncSession):
         self.session = session
@@ -239,56 +172,3 @@ class UserModuleService(Commitable):
             await self.session.flush()
 
         return user_module
-
-    async def get_user_modules_by_course(
-        self, user_id: int, course_id: int
-    ) -> List[UserModule]:
-        """Get all user modules for a specific course."""
-        result = await self.session.execute(
-            select(UserModule).where(
-                col(UserModule.user_id) == user_id,
-                col(UserModule.course_id) == course_id,
-            )
-        )
-        return list(result.scalars().all())
-
-    async def get_user_module(
-        self, user_id: int, module_id: int
-    ) -> Optional[UserModule]:
-        """Get user module by module ID."""
-        user_module = await self._get_user_module(user_id, module_id)
-        if not user_module:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="User module not found",
-            )
-        return user_module
-
-    async def update_user_module(
-        self, user_id: int, module_id: int, update_data: dict
-    ) -> UserModule:
-        """Update user module progress."""
-        user_module = await self._get_user_module(user_id, module_id)
-        if not user_module:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="User module not found",
-            )
-
-        for field, value in update_data.items():
-            if value is not None and hasattr(user_module, field):
-                setattr(user_module, field, value)
-
-        user_module.updated_at = datetime.now(timezone.utc)
-        self.session.add(user_module)
-        await self.session.flush()
-        await self.session.refresh(user_module)
-        return user_module
-
-    async def complete_module(self, user_id: int, module_id: int) -> UserModule:
-        """Mark a module as completed for a user."""
-        return await self.update_user_module(
-            user_id=user_id,
-            module_id=module_id,
-            update_data={"status": ProgressStatus.COMPLETED},
-        )

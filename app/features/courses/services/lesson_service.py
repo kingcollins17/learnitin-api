@@ -1,59 +1,58 @@
-"""Service for managing lessons."""
+"""Service for managing lessons and user lesson progress."""
+
 import asyncio
 import traceback
-from fastapi import HTTPException, status
+from datetime import datetime, timezone
 from typing import List, Optional
+from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
-from datetime import datetime, timezone
-from app.core.models import Course, ProgressStatus, UserCourse
-from app.core.models.lesson import Lesson, UserLesson, LessonAudio
-from app.core.models.module import Module, UserModule
-from app.features.courses.services.lesson_generation_service import LessonGenerationService
-from app.features.courses.services.module_service import UserModuleService
+
+from app.common.config import Settings
+from app.common.events import LogEvent, LogLevel, event_bus
+from app.common.service import Commitable
+from app.core.models import ProgressStatus, UserCourse
+from app.core.models.lesson import Lesson, LessonAudio, UserLesson
+from app.core.models.module import UserModule
+from app.features.courses.schemas.lesson import CompleteLessonResult, UserLessonResponse
 from app.features.courses.services.lecture_conversion_service import LectureConversionService
+from app.features.courses.services.module_service import ModuleService
+from app.services.audio_conversion_service import AudioConversionService
 from app.services.audio_generation_service import AudioGenerationService
 from app.services.deepgram_audio_service import DeepgramAudioService
 from app.services.storage_service import StorageService
-from app.services.audio_conversion_service import AudioConversionService
-from app.common.config import Settings
-from app.features.courses.schemas.lesson import CompleteLessonResult
-from app.features.courses.schemas.lesson import UserLessonResponse
-from app.features.credits.credit_service import CreditService
-from app.core.models.credit import CreditTransactionType
-            
-from app.common.service import Commitable
-from app.common.events import LogEvent, LogLevel, event_bus
 
 
 class LessonService(Commitable):
-    """Service for lesson business logic."""
+    """Service for lesson and user lesson progress business logic."""
 
     def __init__(
         self,
         session: AsyncSession,
-        generation_service: LessonGenerationService,
         lecture_service: LectureConversionService,
         audio_gen_service: AudioGenerationService,
         deepgram_audio_service: DeepgramAudioService,
         storage_service: StorageService,
         audio_conversion_service: AudioConversionService,
         settings: Settings,
+        module_service: Optional[ModuleService] = None,
     ):
         self.session = session
-        self.generation_service = generation_service
         self.lecture_service = lecture_service
         self.audio_gen_service = audio_gen_service
         self.deepgram_audio_service = deepgram_audio_service
         self.settings = settings
         self.storage_service = storage_service
         self.audio_conversion_service = audio_conversion_service
+        self.module_service = module_service or ModuleService(session)
 
     async def commit_all(self) -> None:
         """Commit the active database session."""
         await self.session.commit()
 
-    async def _get_user_lesson(self, user_id: int, lesson_id: int) -> Optional[UserLesson]:
+    async def _get_user_lesson(
+        self, user_id: int, lesson_id: int
+    ) -> Optional[UserLesson]:
         result = await self.session.execute(
             select(UserLesson).where(
                 col(UserLesson.user_id) == user_id,
@@ -61,6 +60,30 @@ class LessonService(Commitable):
             )
         )
         return result.scalar_one_or_none()
+
+    async def _get_user_course(
+        self, user_id: int, course_id: int
+    ) -> Optional[UserCourse]:
+        result = await self.session.execute(
+            select(UserCourse).where(
+                col(UserCourse.user_id) == user_id,
+                col(UserCourse.course_id) == course_id,
+            )
+        )
+        return result.scalar_one_or_none()
+
+    async def get_lesson_by_id(self, lesson_id: int) -> Optional[Lesson]:
+        """Get lesson by ID."""
+        return await self.session.get(Lesson, lesson_id)
+
+    async def get_audios_by_lesson_id(self, lesson_id: int) -> List[LessonAudio]:
+        """Get all audios for a lesson."""
+        result = await self.session.execute(
+            select(LessonAudio)
+            .where(col(LessonAudio.lesson_id) == lesson_id)
+            .order_by(col(LessonAudio.order))
+        )
+        return list(result.scalars().all())
 
     async def get_lesson_audios(
         self, user_id: int, lesson_id: int
@@ -71,18 +94,7 @@ class LessonService(Commitable):
         Access is granted only if:
         1. User has a UserLesson record
         2. Audio is unlocked for that user (is_audio_unlocked = True)
-
-        Args:
-            user_id: ID of the user requesting
-            lesson_id: ID of the lesson
-
-        Returns:
-            List of LessonAudio records
-
-        Raises:
-            HTTPException: If access is denied or lesson not found
         """
-        # 1. Check if user has access to this lesson's audio
         user_lesson = await self._get_user_lesson(user_id, lesson_id)
 
         if not user_lesson:
@@ -97,56 +109,12 @@ class LessonService(Commitable):
                 detail="Audio is locked for this lesson. Please unlock it first.",
             )
 
-        # 2. Fetch and return audios
         return await self.get_audios_by_lesson_id(lesson_id)
 
-    async def generate_content(self, lesson_id: int) -> Optional[Lesson]:
-        """
-        Generate content for a lesson and update it.
-
-        Args:
-            lesson_id: ID of the lesson to generate content for
-
-        Returns:
-            Updated lesson with generated content
-        """
-        try:
-            lesson = await self.session.get(Lesson, lesson_id)
-            if not lesson:
-                return None
-
-            course = await self.session.get(Course, lesson.course_id)
-            module = await self.session.get(Module, lesson.module_id)
-
-            if not course or not module:
-                return None
-
-            content = await self.generation_service.generate_lesson_content(
-                course=course, module=module, lesson=lesson
-            )
-
-            lesson.content = content
-            lesson.updated_at = datetime.now(timezone.utc)
-            self.session.add(lesson)
-            await self.session.flush()
-            await self.session.refresh(lesson)
-            return lesson
-        except Exception as e:
-            await event_bus.dispatch(
-                LogEvent(
-                    level=LogLevel.ERROR,
-                    message=f"Error generating content for lesson {lesson_id}: {str(e)}",
-                    data={
-                        "lesson_id": lesson_id,
-                        "error": str(e),
-                        "stacktrace": traceback.format_exc(),
-                    },
-                )
-            )
-            raise
-
-    async def _process_part(self, part, lesson_id: int, provider: str = "google") -> Optional[LessonAudio]:
-        for attempt in range(2):  # 0 for initial try, 1 for retry
+    async def _process_part(
+        self, part, lesson_id: int, provider: str = "google"
+    ) -> Optional[LessonAudio]:
+        for attempt in range(2):
             try:
                 if provider.lower() == "deepgram":
                     audio_bytes = await self.deepgram_audio_service.generate_audio(
@@ -157,13 +125,11 @@ class LessonService(Commitable):
                         text=part.script, sample_rate=24000, bitrate="128k"
                     )
 
-                # Validate audio bytes before uploading
                 if not self.audio_conversion_service.validate_audio_bytes(audio_bytes):
                     raise ValueError(
                         f"Generated audio for part {part.order} ('{part.title}') is invalid, empty or corrupted."
                     )
 
-                # Upload to storage (run in thread since it is a synchronous blocking call)
                 audio_url = await asyncio.to_thread(
                     self.storage_service.upload_audio,
                     audio_data=audio_bytes,
@@ -179,10 +145,14 @@ class LessonService(Commitable):
                 )
             except Exception as e:
                 if attempt == 0:
-                    print(f"↻ Retrying audio generation for part {part.order} due to error: {e}")
-                    await asyncio.sleep(1)  # brief pause before retry
+                    print(
+                        f"↻ Retrying audio generation for part {part.order} due to error: {e}"
+                    )
+                    await asyncio.sleep(1)
                 else:
-                    print(f"✗ Failed to generate audio for part {part.order} after retry: {e}")
+                    print(
+                        f"✗ Failed to generate audio for part {part.order} after retry: {e}"
+                    )
                     await event_bus.dispatch(
                         LogEvent(
                             level=LogLevel.ERROR,
@@ -199,20 +169,12 @@ class LessonService(Commitable):
                     raise
 
     async def generate_audio_from_content(
-        self, lesson_id: int, provider: Optional[str] = None,
+        self,
+        lesson_id: int,
+        provider: Optional[str] = None,
     ) -> List[LessonAudio]:
         """
         Generate audio from lesson content in multiple parts.
-
-        Converts lesson content into lecture script parts, generates audio for each part,
-        uploads to storage, and inserts records into the lesson_audios table.
-
-        Args:
-            lesson_id: ID of the lesson
-            provider: Audio TTS provider ("google" or "deepgram")
-
-        Returns:
-            List of created LessonAudio records, or empty list if generation failed
         """
         lesson = await self.get_lesson_by_id(lesson_id)
         if not lesson or not lesson.content:
@@ -221,16 +183,17 @@ class LessonService(Commitable):
         if not provider:
             provider = self.settings.DEFAULT_AUDIO_PROVIDER
 
-        # Generate lecture script parts
         try:
-            print(f'Audio provider - {provider}')
+            print(f"Audio provider - {provider}")
             lecture_parts = await self.lecture_service.generate_lecture_parts(
                 lesson.content,
                 max_parts=4,
                 provider=provider,
             )
             for idx, part in enumerate(lecture_parts):
-                print(f"Part {idx + 1} '{part.title}' length: {len(part.script)} characters")
+                print(
+                    f"Part {idx + 1} '{part.title}' length: {len(part.script)} characters"
+                )
         except Exception as e:
             await event_bus.dispatch(
                 LogEvent(
@@ -248,8 +211,10 @@ class LessonService(Commitable):
         if not lecture_parts:
             return []
 
-        # Run audio generation and uploading in parallel for all parts
-        tasks = [self._process_part(part, lesson_id, provider=provider) for part in lecture_parts]
+        tasks = [
+            self._process_part(part, lesson_id, provider=provider)
+            for part in lecture_parts
+        ]
         results = await asyncio.gather(*tasks)
 
         created_audios: List[LessonAudio] = []
@@ -264,164 +229,12 @@ class LessonService(Commitable):
                 print(
                     f"✓ Generated and saved audio part {result.order}: {result.title} ({len(script_text.split())} words)"
                 )
-        
+
         if created_audios:
             await self.session.commit()
 
         print(f"Generated {len(created_audios)} audio parts for lesson {lesson_id}")
-
         return created_audios
-
-    async def update_content_markdown(
-        self, lesson_id: int, content_update: str
-    ) -> Optional[Lesson]:
-        """
-        Update the markdown content of a lesson.
-
-        Args:
-            lesson_id: ID of the lesson
-            content_update: New markdown content
-
-        Returns:
-            Updated lesson
-        """
-        lesson = await self.session.get(Lesson, lesson_id)
-        if not lesson:
-            return None
-
-        lesson.content = content_update
-        lesson.updated_at = datetime.now(timezone.utc)
-        self.session.add(lesson)
-        await self.session.flush()
-        await self.session.refresh(lesson)
-        return lesson
-
-    async def get_lesson(self, lesson_id: int) -> Optional[Lesson]:
-        """Get lesson by ID."""
-        return await self.session.get(Lesson, lesson_id)
-
-    async def get_lessons_by_module(
-        self, module_id: int, page: int = 1, per_page: int = 100
-    ) -> List[Lesson]:
-        """Get all lessons for a specific module."""
-        skip = (page - 1) * per_page
-        result = await self.session.execute(
-            select(Lesson)
-            .where(col(Lesson.module_id) == module_id)
-            .order_by(col(Lesson.order))
-            .offset(skip)
-            .limit(per_page)
-        )
-        return list(result.scalars().all())
-
-    async def get_lessons_by_course(
-        self, course_id: int, page: int = 1, per_page: int = 100
-    ) -> List[Lesson]:
-        """Get all lessons for a specific course."""
-        skip = (page - 1) * per_page
-        result = await self.session.execute(
-            select(Lesson)
-            .where(col(Lesson.course_id) == course_id)
-            .order_by(col(Lesson.order))
-            .offset(skip)
-            .limit(per_page)
-        )
-        return list(result.scalars().all())
-
-    async def get_lesson_by_id(self, lesson_id: int) -> Optional[Lesson]:
-        """Get lesson by ID."""
-        return await self.session.get(Lesson, lesson_id)
-
-    async def get_lessons_by_ids(self, lesson_ids: List[int]) -> List[Lesson]:
-        """Get lessons by a list of IDs."""
-        if not lesson_ids:
-            return []
-        result = await self.session.execute(
-            select(Lesson).where(col(Lesson.id).in_(lesson_ids))
-        )
-        return list(result.scalars().all())
-
-    async def get_audios_by_lesson_id(self, lesson_id: int) -> List[LessonAudio]:
-        """Get all audios for a lesson."""
-        result = await self.session.execute(
-            select(LessonAudio)
-            .where(col(LessonAudio.lesson_id) == lesson_id)
-            .order_by(col(LessonAudio.order))
-        )
-        return list(result.scalars().all())
-
-    async def create_lesson(self, lesson_data: dict) -> Lesson:
-        """Create a new lesson."""
-        lesson = Lesson(**lesson_data)
-        self.session.add(lesson)
-        await self.session.flush()
-        await self.session.refresh(lesson)
-        return lesson
-
-    async def update_lesson(self, lesson_id: int, lesson_update: dict) -> Lesson:
-        """Update a lesson."""
-        lesson = await self.session.get(Lesson, lesson_id)
-
-        if not lesson:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Lesson not found",
-            )
-
-        for field, value in lesson_update.items():
-            if value is not None and hasattr(lesson, field):
-                setattr(lesson, field, value)
-
-        lesson.updated_at = datetime.now(timezone.utc)
-        self.session.add(lesson)
-        await self.session.flush()
-        await self.session.refresh(lesson)
-        return lesson
-
-    async def delete_lesson(self, lesson_id: int) -> None:
-        """Delete a lesson."""
-        lesson = await self.session.get(Lesson, lesson_id)
-
-        if not lesson:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Lesson not found",
-            )
-
-        await self.session.delete(lesson)
-        await self.session.flush()
-
-
-class UserLessonService(Commitable):
-    """Service for user lesson business logic."""
-
-    def __init__(
-        self,
-        session: AsyncSession,
-        user_module_service: UserModuleService,
-        credit_service: CreditService,
-    ):
-        self.session = session
-        self.user_module_service = user_module_service
-        self.credit_service = credit_service
-
-    async def _get_user_lesson(self, user_id: int, lesson_id: int) -> Optional[UserLesson]:
-        result = await self.session.execute(
-            select(UserLesson).where(
-                col(UserLesson.user_id) == user_id,
-                col(UserLesson.lesson_id) == lesson_id,
-            )
-        )
-        return result.scalar_one_or_none()
-
-    async def _get_user_course(self, user_id: int, course_id: int) -> Optional[UserCourse]:
-        result = await self.session.execute(
-            select(UserCourse).where(
-                col(UserCourse.user_id) == user_id,
-                col(UserCourse.course_id) == course_id,
-            )
-        )
-        return result.scalar_one_or_none()
 
     async def start_lesson(
         self,
@@ -430,28 +243,18 @@ class UserLessonService(Commitable):
         module_id: int,
         course_id: int,
     ) -> UserLesson:
-        """
-        Start a lesson for a user (create user lesson record).
-
-        Args:
-            user_id: ID of the user
-            lesson_id: ID of the lesson
-            module_id: ID of the module
-            course_id: ID of the course
-
-        Returns:
-            Created UserLesson object
-
-        Raises:
-            HTTPException: If user lesson already exists
-        """
+        """Start a lesson for a user (create or unlock UserLesson record)."""
         existing = await self._get_user_lesson(user_id, lesson_id)
 
         if existing:
-            if not existing.is_lesson_unlocked:
+            if (
+                not existing.is_lesson_unlocked
+                or not existing.is_audio_unlocked
+                or not existing.is_quiz_unlocked
+            ):
                 existing.is_lesson_unlocked = True
-                existing.is_audio_unlocked=True
-                existing.is_quiz_unlocked=True
+                existing.is_audio_unlocked = True
+                existing.is_quiz_unlocked = True
                 existing.updated_at = datetime.now(timezone.utc)
                 self.session.add(existing)
                 await self.session.flush()
@@ -467,7 +270,7 @@ class UserLessonService(Commitable):
             )
         ).scalar_one_or_none()
         if not user_module:
-            await self.user_module_service.start_module(
+            await self.module_service.start_module(
                 user_id=user_id, module_id=module_id, course_id=course_id
             )
 
@@ -537,24 +340,13 @@ class UserLessonService(Commitable):
 
     async def is_user_enrolled(self, user_id: int, course_id: int) -> bool:
         """Check if user is enrolled in a course."""
-        user_course = await self._get_user_course(
-            user_id, course_id
-        )
+        user_course = await self._get_user_course(user_id, course_id)
         return user_course is not None
 
     async def get_user_lessons_by_module(
         self, user_id: int, module_id: int
     ) -> List[UserLesson]:
-        """
-        Get all user lessons for a specific module.
-
-        Args:
-            user_id: ID of the user
-            module_id: ID of the module
-
-        Returns:
-            List of user lessons for the module
-        """
+        """Get all user lessons for a specific module."""
         result = await self.session.execute(
             select(UserLesson).where(
                 col(UserLesson.user_id) == user_id,
@@ -566,16 +358,7 @@ class UserLessonService(Commitable):
     async def get_user_lessons_by_course(
         self, user_id: int, course_id: int
     ) -> List[UserLesson]:
-        """
-        Get all user lessons for a specific course.
-
-        Args:
-            user_id: ID of the user
-            course_id: ID of the course
-
-        Returns:
-            List of user lessons for the course
-        """
+        """Get all user lessons for a specific course."""
         result = await self.session.execute(
             select(UserLesson).where(
                 col(UserLesson.user_id) == user_id,
@@ -587,79 +370,38 @@ class UserLessonService(Commitable):
     async def get_user_lesson(
         self, user_id: int, lesson_id: int
     ) -> Optional[UserLesson]:
-        """
-        Get user lesson by lesson ID.
-
-        Args:
-            user_id: ID of the user
-            lesson_id: ID of the lesson
-
-        Returns:
-            UserLesson if found
-
-        Raises:
-            HTTPException: If user lesson not found
-        """
+        """Get user lesson by lesson ID, raising 404 if not found."""
         user_lesson = await self._get_user_lesson(user_id, lesson_id)
-
         if not user_lesson:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="User lesson not found",
             )
-
         return user_lesson
 
     async def update_user_lesson(
         self, user_id: int, lesson_id: int, update_data: dict
     ) -> UserLesson:
-        """
-        Update user lesson progress.
-
-        Args:
-            user_id: ID of the user
-            lesson_id: ID of the lesson
-            update_data: Dictionary of fields to update
-
-        Returns:
-            Updated UserLesson object
-
-        Raises:
-            HTTPException: If user lesson not found
-        """
+        """Update user lesson progress."""
         user_lesson = await self._get_user_lesson(user_id, lesson_id)
-
         if not user_lesson:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="User lesson not found",
             )
 
-        # Update only provided fields
         for field, value in update_data.items():
             if value is not None and hasattr(user_lesson, field):
                 setattr(user_lesson, field, value)
 
-        # Update timestamp
         user_lesson.updated_at = datetime.now(timezone.utc)
-
         self.session.add(user_lesson)
         await self.session.flush()
         await self.session.refresh(user_lesson)
         return user_lesson
 
-
     async def complete_quiz(self, user_id: int, lesson_id: int) -> UserLesson:
-        """
-        Mark quiz as completed for a lesson.
-
-        Args:
-            user_id: ID of the user
-            lesson_id: ID of the lesson
-
-        Returns:
-            Updated UserLesson object
-        """
+        """Mark quiz as completed for a lesson."""
         return await self.update_user_lesson(
             user_id=user_id,
             lesson_id=lesson_id,
@@ -669,17 +411,7 @@ class UserLessonService(Commitable):
     async def complete_lesson(
         self, user_id: int, lesson_id: int
     ) -> CompleteLessonResult:
-        """
-        Mark a lesson as completed for a user.
-
-        Args:
-            user_id: ID of the user
-            lesson_id: ID of the lesson
-
-        Returns:
-            CompleteLessonResult object
-        """
-        # Verify lesson exists
+        """Mark a lesson as completed for a user."""
         lesson = await self.session.get(Lesson, lesson_id)
         if not lesson:
             raise HTTPException(
@@ -687,7 +419,6 @@ class UserLessonService(Commitable):
                 detail="Lesson not found",
             )
 
-        # Check if already completed to prevent duplicate counting
         existing_user_lesson = await self._get_user_lesson(
             user_id=user_id, lesson_id=lesson_id
         )
@@ -703,12 +434,10 @@ class UserLessonService(Commitable):
             update_data={"status": ProgressStatus.COMPLETED},
         )
 
-        # Check if this was the last lesson in the module and complete it
-        has_completed_module = await self.user_module_service.check_and_complete_module(
+        has_completed_module = await self.module_service.check_and_complete_module(
             user_id=user_id, module_id=lesson.module_id
         )
 
-        # Check if course is completed
         user_course = await self._get_user_course(
             user_id=user_id, course_id=lesson.course_id
         )
@@ -728,8 +457,3 @@ class UserLessonService(Commitable):
             has_completed_module=has_completed_module,
             has_completed_course=has_completed_course,
         )
-
-    async def commit_all(self) -> None:
-        """Commit the active database session."""
-        await self.session.commit()
-        await self.credit_service.commit_all()
