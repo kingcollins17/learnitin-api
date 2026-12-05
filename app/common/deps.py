@@ -3,19 +3,25 @@
 import traceback
 from typing import Optional, Literal
 from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
+from fastapi.security import (
+    HTTPAuthorizationCredentials,
+    HTTPBearer,
+    OAuth2PasswordBearer,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 from app.common.security import decode_access_token
 from app.common.database.session import get_async_session
 from app.core.models.user import User
-from app.features.credits.credit_service import CreditService, InsufficientCreditsError
+from app.features.credits.credit_service import InsufficientCreditsError
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login", auto_error=False)
+bearer_scheme = HTTPBearer(auto_error=False)
 
 
 async def get_current_user(
-    token: str = Depends(oauth2_scheme),
+    oauth2_token: Optional[str] = Depends(oauth2_scheme),
+    bearer_credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
     session: AsyncSession = Depends(get_async_session),
 ) -> User:
     """Get the current authenticated user."""
@@ -25,14 +31,17 @@ async def get_current_user(
             detail="Could not validate credentials",
             headers={"WWW-Authenticate": "Bearer"},
         )
-        print(f"token is {token}")
+        token = (
+            bearer_credentials.credentials if bearer_credentials else None
+        ) or oauth2_token
+        if not token:
+            raise credentials_exception
+
         payload = decode_access_token(token)
-        print(f"payload is {payload}")
         if payload is None:
             raise credentials_exception
 
         user_id: Optional[str] = payload.get("sub")
-        print(f"user_id is {user_id}")
         if user_id is None:
             raise credentials_exception
 
@@ -70,12 +79,14 @@ async def get_current_active_user(
 
 
 async def get_current_user_optional(
-    token: Optional[str] = Depends(
-        OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login", auto_error=False)
-    ),
+    oauth2_token: Optional[str] = Depends(oauth2_scheme),
+    bearer_credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
     session: AsyncSession = Depends(get_async_session),
 ) -> Optional[User]:
     """Get the current authenticated user if token is provided, otherwise return None."""
+    token = (
+        bearer_credentials.credentials if bearer_credentials else None
+    ) or oauth2_token
     if not token:
         return None
     try:

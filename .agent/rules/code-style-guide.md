@@ -54,6 +54,7 @@ app/
 - **Dependency injection** for `AsyncSession`, auth, and services
 - **Pydantic validation** for all inputs
 - **Argon2** for password hashing
+- **Pagination:** Always use `page` (1-indexed) and `per_page` for endpoint pagination query parameters, not `skip` and `limit`.
 
 ## Development
 

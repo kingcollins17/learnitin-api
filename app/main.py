@@ -3,6 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.common.config import settings
 from app.common.database.session import init_db, close_db
+from app.core.bootstrap import bootstrap_default_user
 from app.common.events.bus import event_bus
 from app.common.responses import ApiResponse, success_response
 from app.features.users.routers.auth_router import router as auth_router
@@ -28,8 +29,9 @@ from app.common.events import NotificationInAppPushEvent, NotificationMulticastP
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan events."""
-    # Startup: Initialize database
+    # Startup: Initialize database and bootstrap default account
     await init_db()
+    await bootstrap_default_user()
 
     # Register notification event handlers
     event_bus.on(

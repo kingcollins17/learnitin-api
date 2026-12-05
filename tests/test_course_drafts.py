@@ -277,16 +277,25 @@ async def test_create_course_from_draft() -> None:
 
 @pytest.mark.asyncio
 async def test_draft_crud_endpoints() -> None:
+    from app.common.database.session import get_async_session
+
     draft = _sample_draft(draft_id=33, user_id=10)
     mock_draft_service = MagicMock(spec=CourseDraftService)
-    mock_draft_service.list_by_user = AsyncMock(return_value=[draft])
     mock_draft_service.get_by_id = AsyncMock(return_value=draft)
     mock_draft_service.update = AsyncMock(return_value=draft)
     mock_draft_service.delete = AsyncMock()
     mock_draft_service.commit_all = AsyncMock()
 
+    mock_scalars = MagicMock()
+    mock_scalars.all.return_value = [draft]
+    mock_exec_result = MagicMock()
+    mock_exec_result.scalars.return_value = mock_scalars
+    mock_session = AsyncMock()
+    mock_session.execute = AsyncMock(return_value=mock_exec_result)
+
     app.dependency_overrides[get_current_active_user] = lambda: SimpleNamespace(id=10)
     app.dependency_overrides[get_course_draft_service] = lambda: mock_draft_service
+    app.dependency_overrides[get_async_session] = lambda: mock_session
     try:
         async with AsyncClient(
             transport=ASGITransport(app=app), base_url="http://test"
@@ -294,6 +303,12 @@ async def test_draft_crud_endpoints() -> None:
             list_resp = await client.get("/api/v1/courses/drafts")
             assert list_resp.status_code == 200
             assert list_resp.json()["data"][0]["id"] == 33
+
+            filtered_resp = await client.get(
+                "/api/v1/courses/drafts?draft_ids=33&draft_ids=44"
+            )
+            assert filtered_resp.status_code == 200
+            assert filtered_resp.json()["data"][0]["id"] == 33
 
             detail_resp = await client.get("/api/v1/courses/drafts/33")
             assert detail_resp.status_code == 200

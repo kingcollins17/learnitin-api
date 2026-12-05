@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, status, HTTPException, Query, Background
 from typing import List, Optional
 import traceback
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import col, desc, select
 from app.common.database.session import get_async_session
 from app.common.deps import get_current_active_user, get_current_active_user_optional, HasSufficientCredits, get_active_admin
 from app.common.config import settings
@@ -51,7 +52,7 @@ from app.features.courses.schemas.course import (
     CourseDraftUpdate,
     CreateCourseFromDraftRequest,
 )
-from app.core.models import UserCourse, CourseLevel
+from app.core.models import CourseDraft, UserCourse, CourseLevel
 from app.features.courses.services.course_service import (
     CourseService,
     CategoryService,
@@ -191,19 +192,23 @@ async def create_course(
 
 @router.get("/drafts", response_model=ApiResponse[List[CourseDraftResponse]])
 async def get_my_drafts(
-    skip: int = Query(0, ge=0),
-    limit: int = Query(50, ge=1, le=100),
-    draft_service: CourseDraftService = Depends(get_course_draft_service),
+    draft_ids: Optional[List[int]] = Query(None, description="Optional list of draft IDs to fetch"),
+    page: int = Query(1, ge=1, description="Page number (1-indexed)"),
+    per_page: int = Query(50, ge=1, le=100, description="Items per page"),
+    session: AsyncSession = Depends(get_async_session),
     current_user: User = Depends(get_current_active_user),
 ):
-    """List the authenticated user's saved course drafts."""
+    """List the authenticated user's saved course drafts, optionally filtered by `draft_ids`."""
     try:
         assert current_user.id
-        drafts = await draft_service.list_by_user(
-            user_id=current_user.id,
-            skip=skip,
-            limit=limit,
-        )
+        skip = (page - 1) * per_page
+        query = select(CourseDraft).where(col(CourseDraft.user_id) == current_user.id)
+        if draft_ids is not None:
+            if not draft_ids:
+                return success_response(data=[], details="Retrieved 0 draft(s)")
+            query = query.where(col(CourseDraft.id).in_(draft_ids))
+        query = query.order_by(desc(col(CourseDraft.id))).offset(skip).limit(per_page)
+        drafts = list((await session.execute(query)).scalars().all())
         return success_response(
             data=[CourseDraftResponse.model_validate(d) for d in drafts],
             details=f"Retrieved {len(drafts)} draft(s)",

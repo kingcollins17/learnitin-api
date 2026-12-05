@@ -190,7 +190,13 @@ class CourseService(Commitable):
                 print(f"Course not found for image generation: {course_id}")
                 return None
 
-            prompt = f"Abstract, modern, high quality cover image for an online course titled '{course.title}'. Context: {course.description[:200] if course.description else ''}"
+            # prompt = f"Abstract, modern, high quality cover image for an online course titled '{course.title}'. Context: {course.description[:200] if course.description else ''}"
+            prompt = (
+                "Abstract modern 3D geometric sculpture, smooth flowing organic shapes, "
+                "translucent frosted glass and matte pastel surfaces, soft studio lighting, "
+                "gentle shadows, vibrant gradient color palette, minimalist contemporary "
+                "digital artwork, clean uncluttered composition, high resolution render"
+            )
             print(f"Generating course image with prompt: {prompt}")
 
             image_bytes = await self.image_gen_service.generate_image(prompt)

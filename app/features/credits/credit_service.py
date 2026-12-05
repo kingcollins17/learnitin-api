@@ -19,6 +19,7 @@ from sqlmodel import col, select
 from app.common.cache import cache_service
 from app.common.service import Commitable
 from app.core.models.credit import CreditLedger, CreditTransactionType
+from app.core.models.user import User
 
 BALANCE_CACHE = "credit_balances"
 cache_service.register(BALANCE_CACHE, maxsize=4096, ttl=30)
@@ -97,10 +98,14 @@ class CreditService(Commitable):
         return result.scalar_one_or_none()
 
     async def _get_balance_for_update(self, user_id: int) -> int:
+        # Lock the user row to serialize concurrent debits without using FOR UPDATE on an aggregate
+        await self.session.execute(
+            select(User.id).where(col(User.id) == user_id).with_for_update()
+        )
         result = await self.session.execute(
-            select(func.coalesce(func.sum(CreditLedger.amount), 0))
-            .where(col(CreditLedger.user_id) == user_id)
-            .with_for_update()
+            select(func.coalesce(func.sum(CreditLedger.amount), 0)).where(
+                col(CreditLedger.user_id) == user_id
+            )
         )
         return result.scalar_one()
 

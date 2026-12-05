@@ -37,8 +37,8 @@ router = APIRouter()
 
 @router.get("/", response_model=ApiResponse[List[NotificationResponse]])
 async def get_my_notifications(
-    skip: int = Query(0, ge=0),
-    limit: int = Query(20, ge=1, le=100),
+    page: int = Query(1, ge=1, description="Page number (1-indexed)"),
+    per_page: int = Query(20, ge=1, le=100, description="Items per page"),
     session: AsyncSession = Depends(get_async_session),
     current_user: User = Depends(get_current_active_user),
 ):
@@ -47,12 +47,13 @@ async def get_my_notifications(
     """
     try:
         assert current_user.id
+        skip = (page - 1) * per_page
         statement = (
             select(Notification)
             .where(Notification.user_id == current_user.id)
             .order_by(desc(col(Notification.created_at)))
             .offset(skip)
-            .limit(limit)
+            .limit(per_page)
         )
         notifications = list((await session.execute(statement)).scalars().all())
         return success_response(
