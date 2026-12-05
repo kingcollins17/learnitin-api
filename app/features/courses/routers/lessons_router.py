@@ -13,6 +13,9 @@ from fastapi import (
 )
 from typing import List, Optional
 import traceback
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+from sqlmodel import select
 from app.common.database.session import get_async_session
 from app.common.dependencies import (
     get_lesson_service,
@@ -21,6 +24,7 @@ from app.common.dependencies import (
     get_credit_service,
     get_streak_service,
     get_background_job_service,
+    get_quiz_service,
 )
 from app.core.models.background_job import BackgroundJobStatus, BackgroundJobType
 from app.core.background_jobs.schemas import BackgroundJobCreate, BackgroundJobResponse
@@ -29,7 +33,11 @@ from app.features.courses.services.streak_service import StreakService
 from app.core.notifications.notification_service import NotificationService
 from app.common.deps import get_current_active_user, HasSufficientLessonCredits
 from app.common.responses import ApiResponse, success_response
+from app.core.models.lesson import Lesson
+from app.core.models.quiz import Quiz
 from app.core.models.user import User
+from app.features.courses.schemas.quiz import QuizResponse
+from app.features.courses.services.quiz_service import QuizService
 from app.features.courses.schemas.lesson import (
     LessonResponse,
     LessonDetailResponse,
@@ -52,6 +60,7 @@ from app.features.credits.credit_service import CreditService
 from app.features.courses.tasks.lesson_tasks import (
     generate_audio_background,
     generate_lesson_content_background,
+    generate_quiz_background,
 )
 from app.common.events.bus import event_bus
 from app.common.events import CourseCompletedEvent
@@ -194,7 +203,7 @@ async def start_lesson(
                 detail="You must be enrolled in the course to start a lesson",
             )
 
-        # 2. Start the lesson (create record)
+        # 2. Start the lesson (create record), sets is lesson unlocked, audio unlocked and quiz unlocked all to True
         user_lesson = await user_lesson_service.start_lesson(
             user_id=current_user.id,
             lesson_id=lesson_id,
@@ -545,3 +554,105 @@ async def get_lesson_audios(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to fetch lesson audios: {str(e)}",
         )
+
+
+# Quiz Endpoints
+
+
+@router.get("/{lesson_id}/quiz", response_model=ApiResponse[QuizResponse])
+async def get_lesson_quiz(
+    lesson_id: int,
+    background_tasks: BackgroundTasks,
+    current_user: User = Depends(get_current_active_user),
+    session: AsyncSession = Depends(get_async_session),
+    service: QuizService = Depends(get_quiz_service),
+    user_lesson_service: UserLessonService = Depends(get_user_lesson_service),
+    notification_service: NotificationService = Depends(get_notification_service),
+    background_job_service: BackgroundJobService = Depends(get_background_job_service),
+):
+    """
+    Get quiz for a specific lesson.
+
+    If no quiz exists, it triggers background AI generation and returns a background job ID.
+    """
+    try:
+        assert current_user.id, "User ID cannot be None"
+        # 1. Check if the quiz is unlocked for the user. If not, unlock it.
+        # This must happen before checking if the quiz exists or generating it.
+        user_lesson = await user_lesson_service.get_user_lesson(
+            user_id=current_user.id,
+            lesson_id=lesson_id,
+        )
+        if not user_lesson:
+            raise HTTPException(status_code=404, detail="User lesson not found")
+        if not user_lesson.is_quiz_unlocked:
+            raise HTTPException(detail='Quiz locked', status_code=401)
+
+        # 2. Check if quiz exists
+        quiz = (
+            await session.execute(
+                select(Quiz)
+                .options(selectinload(Quiz.questions))  # type: ignore
+                .where(Quiz.lesson_id == lesson_id)
+            )
+        ).scalar_one_or_none()
+
+        message = "Quiz retrieved successfully"
+        background_job_id: Optional[int] = None
+
+        if not quiz:
+            # 3. Get lesson details to ensure it exists and has content
+            lesson = await session.get(Lesson, lesson_id)
+            if not lesson:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Lesson not found",
+                )
+
+            if not lesson.content:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Lesson content is empty. Cannot generate quiz.",
+                )
+
+            # 4. Trigger background quiz generation
+            started, job = await background_job_service.add(
+                BackgroundJobCreate(
+                    job_type=BackgroundJobType.QUIZ,
+                    status=BackgroundJobStatus.PENDING,
+                    user_id=current_user.id,
+                    resource_type="lesson",
+                    resource_id=lesson_id,
+                )
+            )
+            background_job_id = job.id
+            if started:
+                await background_job_service.commit_all()
+                background_tasks.add_task(
+                    generate_quiz_background,
+                    lesson_id=lesson_id,
+                    quiz_service=service,
+                    notification_service=notification_service,
+                    user_id=current_user.id,
+                    background_job_id=background_job_id,
+                )
+                message = "Quiz is being generated. Please check back shortly."
+            else:
+                message = "Quiz generation is already in progress. Please wait a moment."
+
+        return success_response(
+            data=quiz,
+            details=message,
+            background_job_id=[background_job_id],
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        traceback.print_exc()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to fetch quiz: {str(e)}",
+        )
+
+
+
