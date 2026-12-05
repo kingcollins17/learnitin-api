@@ -1,7 +1,9 @@
 import traceback
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import select
 from app.features.courses.services.lesson_service import LessonService, UserLessonService
+from app.features.courses.services.quiz_service import QuizService
 from datetime import datetime, timezone
 from app.common.events import (
     event_bus,
@@ -20,8 +22,10 @@ from app.core.background_jobs.background_job_service import BackgroundJobService
 from app.core.notifications.notification_service import NotificationService
 from app.core.notifications.schemas import NotificationCreate
 from app.core.models.course import Course
+from app.core.models.lesson import Lesson
 from app.core.models.module import Module
 from app.core.models.notification import NotificationType
+from app.core.models.quiz import Quiz
 from app.features.credits.credit_service import CreditService
 from app.core.models.credit import CreditTransactionType
 
@@ -185,6 +189,115 @@ async def generate_audio_background(
             ),
         )
 
+
+async def generate_quiz_background(
+    lesson_id: int,
+    quiz_service: QuizService,
+    notification_service: NotificationService,
+    user_id: int,
+    question_count: int = 10,
+    background_job_id: Optional[int] = None,
+):
+    """
+    Background task to generate and save a quiz for a lesson.
+    """
+    try:
+        await _update_background_job(
+            quiz_service.session,
+            background_job_id,
+            BackgroundJobUpdate(status=BackgroundJobStatus.IN_PROGRESS),
+        )
+
+        # 1. Get the lesson
+        lesson = await quiz_service.session.get(Lesson, lesson_id)
+        if not lesson:
+            print(f"Lesson {lesson_id} not found during background quiz generation.")
+            await _update_background_job(
+                quiz_service.session,
+                background_job_id,
+                BackgroundJobUpdate(
+                    status=BackgroundJobStatus.FAILED,
+                    error_message=f"Lesson {lesson_id} not found",
+                ),
+            )
+            return
+
+        # 2. Check if quiz already exists
+        existing_quiz = (
+            await quiz_service.session.execute(
+                select(Quiz).where(Quiz.lesson_id == lesson_id)
+            )
+        ).scalar_one_or_none()
+        if existing_quiz:
+            print(f"Quiz already exists for lesson {lesson_id}.")
+            await _update_background_job(
+                quiz_service.session,
+                background_job_id,
+                BackgroundJobUpdate(status=BackgroundJobStatus.COMPLETED),
+            )
+            return
+
+        if not lesson.content:
+            print(f"Lesson content is empty for {lesson_id}, cannot generate quiz.")
+            await _update_background_job(
+                quiz_service.session,
+                background_job_id,
+                BackgroundJobUpdate(
+                    status=BackgroundJobStatus.FAILED,
+                    error_message=f"Lesson content is empty for {lesson_id}",
+                ),
+            )
+            return
+
+        print(f"Generating quiz for lesson {lesson_id}...")
+        await quiz_service.generate_and_save_quiz(
+            lesson=lesson,
+            question_count=question_count,
+        )
+        print(f"Quiz generated and saved for lesson {lesson_id}")
+
+        await notification_service.create_notification(
+            notification_data=NotificationCreate(
+                user_id=user_id,
+                title="Quiz Ready",
+                message=f"The quiz for '{lesson.title}' is now ready.",
+                type=NotificationType.INFO,
+                data={
+                    "lesson_id": lesson_id,
+                    "quiz_ready": "true",
+                },
+            )
+        )
+        await _update_background_job(
+            quiz_service.session,
+            background_job_id,
+            BackgroundJobUpdate(status=BackgroundJobStatus.COMPLETED),
+        )
+    except Exception as e:
+        traceback.print_exc()
+        error_msg = f"Failed to generate quiz for lesson {lesson_id}: {str(e)}"
+        print(error_msg)
+        await _update_background_job(
+            quiz_service.session,
+            background_job_id,
+            BackgroundJobUpdate(
+                status=BackgroundJobStatus.FAILED,
+                error_message=error_msg,
+            ),
+        )
+        await event_bus.dispatch(
+            LogEvent(
+                level=LogLevel.ERROR,
+                message=error_msg,
+                data={
+                    "lesson_id": lesson_id,
+                    "user_id": user_id,
+                    "error": str(e),
+                    "stacktrace": traceback.format_exc(),
+                },
+            )
+        )
+
         # Publish failure event
         if user_id:
             if user_lesson_service and refund_on_error:
@@ -330,4 +443,113 @@ async def generate_lesson_content_background(
                 status=BackgroundJobStatus.FAILED,
                 error_message=error_msg,
             ),
+        )
+
+
+async def generate_quiz_background(
+    lesson_id: int,
+    quiz_service: QuizService,
+    notification_service: NotificationService,
+    user_id: int,
+    question_count: int = 10,
+    background_job_id: Optional[int] = None,
+):
+    """
+    Background task to generate and save a quiz for a lesson.
+    """
+    try:
+        await _update_background_job(
+            quiz_service.session,
+            background_job_id,
+            BackgroundJobUpdate(status=BackgroundJobStatus.IN_PROGRESS),
+        )
+
+        # 1. Get the lesson
+        lesson = await quiz_service.session.get(Lesson, lesson_id)
+        if not lesson:
+            print(f"Lesson {lesson_id} not found during background quiz generation.")
+            await _update_background_job(
+                quiz_service.session,
+                background_job_id,
+                BackgroundJobUpdate(
+                    status=BackgroundJobStatus.FAILED,
+                    error_message=f"Lesson {lesson_id} not found",
+                ),
+            )
+            return
+
+        # 2. Check if quiz already exists
+        existing_quiz = (
+            await quiz_service.session.execute(
+                select(Quiz).where(Quiz.lesson_id == lesson_id)
+            )
+        ).scalar_one_or_none()
+        if existing_quiz:
+            print(f"Quiz already exists for lesson {lesson_id}.")
+            await _update_background_job(
+                quiz_service.session,
+                background_job_id,
+                BackgroundJobUpdate(status=BackgroundJobStatus.COMPLETED),
+            )
+            return
+
+        if not lesson.content:
+            print(f"Lesson content is empty for {lesson_id}, cannot generate quiz.")
+            await _update_background_job(
+                quiz_service.session,
+                background_job_id,
+                BackgroundJobUpdate(
+                    status=BackgroundJobStatus.FAILED,
+                    error_message=f"Lesson content is empty for {lesson_id}",
+                ),
+            )
+            return
+
+        print(f"Generating quiz for lesson {lesson_id}...")
+        await quiz_service.generate_and_save_quiz(
+            lesson=lesson,
+            question_count=question_count,
+        )
+        print(f"Quiz generated and saved for lesson {lesson_id}")
+
+        await notification_service.create_notification(
+            notification_data=NotificationCreate(
+                user_id=user_id,
+                title="Quiz Ready",
+                message=f"The quiz for '{lesson.title}' is now ready.",
+                type=NotificationType.INFO,
+                data={
+                    "lesson_id": lesson_id,
+                    "quiz_ready": "true",
+                },
+            )
+        )
+        await _update_background_job(
+            quiz_service.session,
+            background_job_id,
+            BackgroundJobUpdate(status=BackgroundJobStatus.COMPLETED),
+        )
+    except Exception as e:
+        traceback.print_exc()
+        error_msg = f"Failed to generate quiz for lesson {lesson_id}: {str(e)}"
+        print(error_msg)
+        await _update_background_job(
+            quiz_service.session,
+            background_job_id,
+            BackgroundJobUpdate(
+                status=BackgroundJobStatus.FAILED,
+                error_message=error_msg,
+            ),
+        )
+        await event_bus.dispatch(
+            LogEvent(
+                level=LogLevel.ERROR,
+                message=error_msg,
+                data={
+                    "lesson_id": lesson_id,
+                    "user_id": user_id,
+                    "error": str(e),
+                    "stacktrace": traceback.format_exc(),
+                },
+            )
         )

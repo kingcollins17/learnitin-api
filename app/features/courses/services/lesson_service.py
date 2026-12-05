@@ -450,6 +450,8 @@ class UserLessonService(Commitable):
         if existing:
             if not existing.is_lesson_unlocked:
                 existing.is_lesson_unlocked = True
+                existing.is_audio_unlocked=True
+                existing.is_quiz_unlocked=True
                 existing.updated_at = datetime.now(timezone.utc)
                 self.session.add(existing)
                 await self.session.flush()
@@ -510,6 +512,8 @@ class UserLessonService(Commitable):
             course_id=course_id,
             status=ProgressStatus.IN_PROGRESS,
             is_lesson_unlocked=True,
+            is_audio_unlocked=True,
+            is_quiz_unlocked=True,
         )
         self.session.add(user_lesson)
         await self.session.flush()
@@ -644,146 +648,6 @@ class UserLessonService(Commitable):
         await self.session.refresh(user_lesson)
         return user_lesson
 
-    async def unlock_lesson(self, user_id: int, lesson_id: int) -> UserLesson:
-        """
-        Unlock a lesson for a user.
-
-        Args:
-            user_id: ID of the user
-            lesson_id: ID of the lesson
-
-        Returns:
-            Updated UserLesson object
-        """
-        return await self.update_user_lesson(
-            user_id=user_id,
-            lesson_id=lesson_id,
-            update_data={"is_lesson_unlocked": True},
-        )
-
-    async def unlock_audio(
-        self,
-        user_id: int,
-        lesson_id: int,
-    ) -> UserLesson:
-        """
-        Unlock audio for a lesson.
-
-        Args:
-            user_id: ID of the user
-            lesson_id: ID of the lesson
-
-        Returns:
-            Updated UserLesson object
-        """
-        user_lesson = await self.get_user_lesson(user_id=user_id, lesson_id=lesson_id)
-        if not user_lesson:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="User lesson not found",
-            )
-
-        if not user_lesson.is_audio_unlocked:
-            lesson = await self.session.get(Lesson, lesson_id)
-            if not lesson:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail="Lesson not found",
-                )
-
-            if lesson.audio_credit_cost > 0:
-                await self.credit_service.spend_credits(
-                    user_id=user_id,
-                    amount=lesson.audio_credit_cost,
-                    transaction_type=CreditTransactionType.AUDIO_GENERATION,
-                    description=f"Generated audio for lesson: {lesson.title}",
-                    reference_id=str(lesson_id),
-                    reference_type="lesson",
-                )
-
-            user_lesson.is_audio_unlocked = True
-            user_lesson.updated_at = datetime.now(timezone.utc)
-            self.session.add(user_lesson)
-            await self.session.flush()
-
-        return user_lesson
-
-    async def revert_audio_lock_on_error(
-        self,
-        user_id: int,
-        lesson_id: int,
-    ) -> None:
-        """
-        Revert audio unlock on error (lock audio and refund credits).
-        """
-        user_lesson = await self._get_user_lesson(user_id, lesson_id)
-        if not user_lesson:
-            return
-
-        if user_lesson.is_audio_unlocked:
-            user_lesson.is_audio_unlocked = False
-            user_lesson.updated_at = datetime.now(timezone.utc)
-            self.session.add(user_lesson)
-            await self.session.flush()
-
-            lesson = await self.session.get(Lesson, lesson_id)
-            if lesson and lesson.audio_credit_cost > 0:
-                await self.credit_service.add_credits(
-                    user_id=user_id,
-                    amount=lesson.audio_credit_cost,
-                    transaction_type=CreditTransactionType.REFUND,
-                    description=f"Refund: Audio generation failed for lesson: {lesson.title}",
-                    reference_id=str(lesson_id),
-                    reference_type="lesson",
-                )
-
-    async def unlock_quiz(
-        self,
-        user_id: int,
-        lesson_id: int,
-    ) -> UserLesson:
-        """
-        Unlock quiz for a lesson.
-
-        Args:
-            user_id: ID of the user
-            lesson_id: ID of the lesson
-
-        Returns:
-            Updated UserLesson object
-        """
-        user_lesson = await self.get_user_lesson(user_id=user_id, lesson_id=lesson_id)
-        if not user_lesson:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="User lesson not found",
-            )
-
-        if not user_lesson.is_quiz_unlocked:
-            # Get the lesson details to find quiz_credit_cost and title
-            lesson = await self.session.get(Lesson, lesson_id)
-            if not lesson:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail="Lesson not found",
-                )
-
-            # Spend credits
-            await self.credit_service.spend_credits(
-                user_id=user_id,
-                amount=lesson.quiz_credit_cost,
-                transaction_type=CreditTransactionType.QUIZ_GENERATION,
-                description=f"Unlocked quiz for lesson: {lesson.title}",
-                reference_id=str(lesson_id),
-                reference_type="lesson",
-            )
-
-            user_lesson.is_quiz_unlocked = True
-            user_lesson.updated_at = datetime.now(timezone.utc)
-            self.session.add(user_lesson)
-            await self.session.flush()
-
-        return user_lesson
 
     async def complete_quiz(self, user_id: int, lesson_id: int) -> UserLesson:
         """
