@@ -40,7 +40,10 @@ class Module(SQLModel, table=True):
     course: "Course" = Relationship(back_populates="modules")
     lessons: List["Lesson"] = Relationship(
         back_populates="module",
-        sa_relationship_kwargs={"cascade": "all, delete-orphan"},
+        sa_relationship_kwargs={
+            "cascade": "all, delete-orphan",
+            "order_by": "Lesson.order, Lesson.id",
+        },
     )
 
     class Config:

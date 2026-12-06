@@ -70,7 +70,7 @@ def success_response(
         status_code=status_code,
         details=details,
         data=data,
-        background_job_id=background_job_id,
+        background_job_id=  [job_id for job_id in background_job_id if job_id is not None] if background_job_id else None,
     )
 
 
@@ -99,9 +99,10 @@ def error_response(
         )
         ```
     """
+
     return ApiResponse(
         status_code=status_code,
         details=details,
         data=data,
-        background_job_id=background_job_id,
+        background_job_id=[job_id for job_id in background_job_id if job_id is not None] if background_job_id else None,
     )

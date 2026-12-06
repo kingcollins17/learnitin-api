@@ -72,10 +72,6 @@ class LessonService(Commitable):
         )
         return result.scalar_one_or_none()
 
-    async def get_lesson_by_id(self, lesson_id: int) -> Optional[Lesson]:
-        """Get lesson by ID."""
-        return await self.session.get(Lesson, lesson_id)
-
     async def get_audios_by_lesson_id(self, lesson_id: int) -> List[LessonAudio]:
         """Get all audios for a lesson."""
         result = await self.session.execute(
@@ -176,7 +172,7 @@ class LessonService(Commitable):
         """
         Generate audio from lesson content in multiple parts.
         """
-        lesson = await self.get_lesson_by_id(lesson_id)
+        lesson = await self.session.get(Lesson, lesson_id)
         if not lesson or not lesson.content:
             return []
 

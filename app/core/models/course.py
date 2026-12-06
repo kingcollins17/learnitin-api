@@ -126,7 +126,10 @@ class Course(SQLModel, table=True):
 
     modules: List["Module"] = Relationship(
         back_populates="course",
-        sa_relationship_kwargs={"cascade": "all, delete-orphan"},
+        sa_relationship_kwargs={
+            "cascade": "all, delete-orphan",
+            "order_by": "Module.order, Module.id",
+        },
     )
     category: Optional["Category"] = Relationship(back_populates="courses")
     sub_category: Optional["SubCategory"] = Relationship(back_populates="courses")

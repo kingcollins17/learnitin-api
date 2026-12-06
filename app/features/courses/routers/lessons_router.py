@@ -86,7 +86,13 @@ async def get_lesson_content(
     """
     try:
         assert current_user.id
-        lesson = await service.get_lesson_by_id(lesson_id)
+        lesson = (
+            await session.execute(
+                select(Lesson)
+                .where(Lesson.id == lesson_id)
+                .options(selectinload(Lesson.audios))  # type: ignore
+            )
+        ).scalar_one_or_none()
 
         if not lesson:
             raise HTTPException(
@@ -107,6 +113,9 @@ async def get_lesson_content(
 
         message = "Lesson retrieved successfully"
         background_job_id: Optional[int] = None
+        lesson_data = LessonDetailResponse.model_validate(lesson)
+        if lesson_data.audios:
+            lesson_data.audios.sort(key=lambda a: (a.order or 0, a.id or 0))
 
         # Trigger background generation if content is missing
         if not lesson.content:
@@ -127,8 +136,8 @@ async def get_lesson_content(
                     lesson_id=lesson_id,
                     session=session,
                     user_id=current_user.id,
-                    course_id=lesson.course_id,
-                    module_id=lesson.module_id,
+                    course_id=lesson_data.course_id,
+                    module_id=lesson_data.module_id,
                     background_job_id=background_job_id,
                 )
                 message = "Lesson content is being prepared. Please check back shortly."
@@ -138,7 +147,7 @@ async def get_lesson_content(
                 )
 
         return success_response(
-            data=lesson,
+            data=lesson_data,
             details=message,
             background_job_id=[background_job_id],
         )
@@ -176,7 +185,7 @@ async def start_lesson(
         assert current_user.id
 
         # 1. Fetch lesson details first to get context (module_id, course_id)
-        lesson = await lesson_service.get_lesson_by_id(lesson_id)
+        lesson = await session.get(Lesson, lesson_id)
 
         if not lesson:
             raise HTTPException(
@@ -503,7 +512,7 @@ async def get_lesson_audios(
         background_job_id: Optional[int] = None
 
         if not audios:
-            lesson = await service.get_lesson_by_id(lesson_id)
+            lesson = await session.get(Lesson, lesson_id)
             if lesson and lesson.content:
                 started, job = await background_job_service.add(
                     BackgroundJobCreate(

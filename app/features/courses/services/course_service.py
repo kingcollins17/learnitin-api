@@ -450,6 +450,11 @@ class CourseService(Commitable):
         ).scalar_one_or_none()
         if course:
             response = CourseDetailResponse.model_validate(course)
+            if response.modules:
+                response.modules.sort(key=lambda m: (m.order or 0, m.id or 0))
+                for module in response.modules:
+                    if module.lessons:
+                        module.lessons.sort(key=lambda l: (l.order or 0, l.id or 0))
             return await self._attach_review_summary(response)
         return None
 
