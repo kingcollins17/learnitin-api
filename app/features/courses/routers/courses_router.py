@@ -485,7 +485,7 @@ async def publish_course(
         return success_response(
             data=updated_course,
             details="Course published successfully",
-            background_job_id=background_job_id,
+            background_job_id=[background_job_id],
         )
     except HTTPException:
         raise
@@ -1207,7 +1207,7 @@ async def get_course_detail(
         return success_response(
             data=course,
             details="Course details retrieved successfully",
-            background_job_id=background_job_id,
+            background_job_id=[background_job_id],
         )
     except HTTPException:
         raise
