@@ -103,6 +103,7 @@ class Settings(BaseSettings):
     # Google Play
     GOOGLE_PLAY_PACKAGE_NAME: str = Field(default="com.learnitin.learnitin")
     GOOGLE_PLAY_MOCK: bool = Field(default=False)
+    GOOGLE_PLAY_CREDENTIALS_JSON: str = Field(default="")
 
 
     # Google Auth

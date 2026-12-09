@@ -87,6 +87,12 @@ class CreditService(Commitable):
         """Get current credit balance for a user (used by credit guards/services)."""
         return await get_cached_credit_balance(self.session, user_id)
 
+    async def get_by_idempotency_key(
+        self, idempotency_key: str
+    ) -> Optional[CreditLedger]:
+        """Look up an existing ledger entry by its idempotency key."""
+        return await self._get_by_idempotency_key(idempotency_key)
+
     async def _get_by_idempotency_key(
         self, idempotency_key: str
     ) -> Optional[CreditLedger]:
