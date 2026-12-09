@@ -11,7 +11,7 @@ balances are allowed.
 
 from typing import Optional
 from fastapi import HTTPException, status
-from sqlalchemy import func
+from sqlalchemy import delete, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
@@ -22,6 +22,7 @@ from app.core.models.credit import CreditLedger, CreditTransactionType
 from app.core.models.user import User
 
 BALANCE_CACHE = "credit_balances"
+LEDGER_THRESHOLD = 100
 cache_service.register(BALANCE_CACHE, maxsize=4096, ttl=30)
 
 
@@ -206,6 +207,7 @@ class CreditService(Commitable):
         )
 
         try:
+            await self.prune_ledger(user_id)
             return await self._create_entry(entry)
         except IntegrityError:
             await self.session.rollback()
@@ -243,3 +245,60 @@ class CreditService(Commitable):
             reference_type=original.reference_type,
             idempotency_key=refund_key,
         )
+
+    # ==================== Ledger Pruning ====================
+
+    async def prune_ledger(
+        self,
+        user_id: int,
+        threshold: int = LEDGER_THRESHOLD,
+    ) -> Optional[CreditLedger]:
+        """Consolidate a user's ledger into a single balance entry if it exceeds threshold.
+
+        Atomically locks the user row, checks entry count against ``threshold``,
+        sums the current balance, deletes all existing ledger rows for the user,
+        and inserts a single summary row with the calculated balance.
+        """
+        tx_ctx = (
+            self.session.begin_nested()
+            if self.session.in_transaction()
+            else self.session.begin()
+        )
+        async with tx_ctx:
+            await self.session.execute(
+                select(User.id).where(col(User.id) == user_id).with_for_update()
+            )
+
+            count_result = await self.session.execute(
+                select(func.count())
+                .select_from(CreditLedger)
+                .where(col(CreditLedger.user_id) == user_id)
+            )
+            entry_count: int = count_result.scalar_one()
+            if entry_count <= threshold:
+                return None
+
+            balance_result = await self.session.execute(
+                select(func.coalesce(func.sum(CreditLedger.amount), 0)).where(
+                    col(CreditLedger.user_id) == user_id
+                )
+            )
+            balance: int = balance_result.scalar_one()
+
+            await self.session.execute(
+                delete(CreditLedger).where(col(CreditLedger.user_id) == user_id)
+            )
+
+            consolidated = CreditLedger(
+                user_id=user_id,
+                amount=balance,
+                transaction_type=CreditTransactionType.ADMIN_GRANT,
+                description=f"Ledger pruned ({entry_count} entries consolidated)",
+                reference_type="ledger_prune",
+            )
+            self.session.add(consolidated)
+            await self.session.flush()
+            await self.session.refresh(consolidated)
+
+        cache_service.delete(BALANCE_CACHE, user_id)
+        return consolidated
