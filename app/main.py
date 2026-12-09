@@ -16,6 +16,7 @@ from app.core.logs.router import router as logs_router
 from app.features.courses.routers.reviews_router import router as reviews_router
 from app.features.admin.router import router as admin_router
 from app.features.credits.router import router as credits_router
+from app.features.billing.router import router as billing_router
 from app.features.courses.routers.streaks_router import router as streaks_router
 from app.core.background_jobs.router import router as background_jobs_router
 from app.core.notifications.handlers import handle_in_app_push_for_fcm, handle_multicast_push_for_fcm
@@ -114,6 +115,11 @@ app.include_router(
     credits_router,
     prefix=f"{settings.API_V1_PREFIX}/credits",
     tags=["Credits"],
+)
+app.include_router(
+    billing_router,
+    prefix=f"{settings.API_V1_PREFIX}/billing",
+    tags=["Billing"],
 )
 app.include_router(
     streaks_router,

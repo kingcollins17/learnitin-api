@@ -44,6 +44,8 @@ from app.features.courses.services.quiz_service import QuizService
 from app.features.courses.services.review_service import ReviewService
 from app.features.courses.services.streak_service import StreakService
 from app.features.credits.credit_service import CreditService
+from app.features.billing.billing_service import BillingService
+from app.features.billing.google_play_service import GooglePlayService
 from app.features.users.services.auth_service import AuthService
 from app.features.users.services.otp_service import OTPService
 from app.features.users.services.user_service import UserService
@@ -61,6 +63,7 @@ _audio_generation_service = AudioGenerationService(_audio_conversion_service, _s
 _firebase_fcm_service = FirebaseFCMService(_settings)
 _email_service = EmailService(_settings)
 _image_generation_service = CloudFlareImageGen(_settings)
+_google_play_service = GooglePlayService(_settings)
 
 
 def get_settings() -> Settings:
@@ -159,6 +162,22 @@ def get_credit_service(
     session: AsyncSession = Depends(get_async_session),
 ) -> CreditService:
     return CreditService(session)
+
+
+def get_google_play_service() -> GooglePlayService:
+    return _google_play_service
+
+
+def get_billing_service(
+    credit_service: CreditService = Depends(get_credit_service),
+    google_play_service: GooglePlayService = Depends(get_google_play_service),
+    app_settings: Settings = Depends(get_settings),
+) -> BillingService:
+    return BillingService(
+        credit_service=credit_service,
+        google_play_service=google_play_service,
+        settings=app_settings,
+    )
 
 
 def get_user_service(

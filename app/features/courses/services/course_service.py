@@ -465,6 +465,7 @@ class CourseService(Commitable):
         per_page: int = 10,
         search: Optional[str] = None,
         level: Optional[str] = None,
+        status: Optional[ProgressStatus] = None,
     ) -> List[UserCourseResponse]:
         """
         Get all courses enrolled by a user.
@@ -493,6 +494,8 @@ class CourseService(Commitable):
             if not search:
                 uc_query = uc_query.join(Course)
             uc_query = uc_query.where(Course.level == level)
+        if status is not None:
+            uc_query = uc_query.where(UserCourse.status == status)
         uc_query = uc_query.order_by(
             col(UserCourse.updated_at).desc(), col(UserCourse.created_at).desc()
         ).offset(skip).limit(per_page)

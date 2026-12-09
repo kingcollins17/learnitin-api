@@ -52,7 +52,7 @@ from app.features.courses.schemas.course import (
     CourseDraftUpdate,
     CreateCourseFromDraftRequest,
 )
-from app.core.models import CourseDraft, UserCourse, CourseLevel
+from app.core.models import CourseDraft, UserCourse, CourseLevel, ProgressStatus
 from app.features.courses.services.course_service import (
     CourseService,
     CategoryService,
@@ -601,6 +601,9 @@ async def get_user_courses(
     per_page: int = Query(10, ge=1, le=100, description="Items per page"),
     search: str | None = Query(None, description="Search for a course by title"),
     level: CourseLevel | None = Query(None, description="Filter by course level"),
+    course_status: ProgressStatus | None = Query(
+        None, alias="status", description="Filter by course status"
+    ),
     service: CourseService = Depends(get_course_service),
     current_user: User = Depends(get_current_active_user),
 ):
@@ -624,6 +627,7 @@ async def get_user_courses(
             per_page=per_page,
             search=search,
             level=level,
+            status=course_status,
         )
 
         return success_response(
