@@ -1,10 +1,11 @@
 """Authentication API endpoints."""
 
-from fastapi import APIRouter, Depends, status, HTTPException
+from fastapi import APIRouter, Depends, Request, status, HTTPException
 import traceback
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.common.database.session import get_async_session
+from app.common.rate_limit import limiter
 from app.common.responses import ApiResponse, success_response
 from app.features.users.services.otp_service import OTPService
 from app.features.users.schemas import UserCreate, UserResponse
@@ -40,8 +41,11 @@ from app.common.dependencies import (
     response_model=ApiResponse[UserResponse],
     status_code=status.HTTP_201_CREATED,
 )
+@limiter.limit("5/minute")
 async def register(
-    user_data: UserCreate, service: AuthService = Depends(get_auth_service)
+    request: Request,
+    user_data: UserCreate,
+    service: AuthService = Depends(get_auth_service),
 ):
     """
     Register a new user.
@@ -85,7 +89,9 @@ async def register(
 
 
 @router.post("/login", response_model=Token)
+@limiter.limit("10/minute")
 async def login(
+    request: Request,
     form_data: OAuth2PasswordRequestForm = Depends(),
     service: AuthService = Depends(get_auth_service),
 ):
@@ -138,7 +144,9 @@ async def login(
 
 
 @router.post("/google", response_model=Token)
+@limiter.limit("10/minute")
 async def google_login(
+    request: Request,
     data: GoogleLoginRequest,
     service: AuthService = Depends(get_auth_service),
 ):
@@ -175,7 +183,9 @@ async def google_login(
 
 
 @router.post("/otp/request", response_model=ApiResponse[OTPResponse])
+@limiter.limit("3/minute")
 async def request_otp(
+    request: Request,
     data: OTPRequest,
     service: OTPService = Depends(get_otp_service),
 ):
@@ -191,6 +201,8 @@ async def request_otp(
             data=OTPResponse(message="OTP sent successfully", success=True),
             details="OTP sent successfully",
         )
+    except HTTPException:
+        raise
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except Exception as e:
@@ -202,7 +214,9 @@ async def request_otp(
 
 
 @router.post("/magic-link/request", response_model=ApiResponse[OTPResponse])
+@limiter.limit("3/minute")
 async def request_magic_link(
+    request: Request,
     data: MagicLinkRequest,
     service: OTPService = Depends(get_otp_service),
 ):
@@ -218,6 +232,8 @@ async def request_magic_link(
             data=OTPResponse(message="Magic link sent successfully", success=True),
             details="Magic link sent successfully",
         )
+    except HTTPException:
+        raise
     except Exception as e:
         traceback.print_exc()
         raise HTTPException(
@@ -227,7 +243,9 @@ async def request_magic_link(
 
 
 @router.post("/password-reset/request", response_model=ApiResponse[OTPResponse])
+@limiter.limit("3/minute")
 async def request_password_reset(
+    request: Request,
     data: OTPRequest,
     service: OTPService = Depends(get_otp_service),
 ):
@@ -241,6 +259,8 @@ async def request_password_reset(
             data=OTPResponse(message="Password reset OTP sent", success=True),
             details="OTP sent successfully",
         )
+    except HTTPException:
+        raise
     except Exception as e:
         traceback.print_exc()
         raise HTTPException(
@@ -250,7 +270,9 @@ async def request_password_reset(
 
 
 @router.post("/password-reset/reset", response_model=ApiResponse[bool])
+@limiter.limit("5/minute")
 async def reset_password(
+    request: Request,
     data: ResetPasswordRequest,
     service: AuthService = Depends(get_auth_service),
 ):
@@ -286,7 +308,9 @@ async def reset_password(
 
 
 @router.post("/passwordless/verify", response_model=Token)
+@limiter.limit("5/minute")
 async def verify_magic_link(
+    request: Request,
     data: MagicLinkLoginRequest,
     service: AuthService = Depends(get_auth_service),
 ):
@@ -311,7 +335,9 @@ async def verify_magic_link(
 
 
 @router.post("/otp/verify", response_model=ApiResponse[OTPResponse])
+@limiter.limit("5/minute")
 async def verify_otp(
+    request: Request,
     data: OTPVerify,
     service: OTPService = Depends(get_otp_service),
 ):
@@ -333,6 +359,8 @@ async def verify_otp(
             data=OTPResponse(message="OTP verified successfully", success=True),
             details="Link/OTP verified successfully",
         )
+    except HTTPException:
+        raise
     except Exception as e:
         traceback.print_exc()
         raise HTTPException(
@@ -342,7 +370,9 @@ async def verify_otp(
 
 
 @router.post("/otp/check", response_model=ApiResponse[bool])
+@limiter.limit("10/minute")
 async def check_otp(
+    request: Request,
     data: OTPVerify,
     service: OTPService = Depends(get_otp_service),
 ):

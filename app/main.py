@@ -1,7 +1,9 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from slowapi.errors import RateLimitExceeded
 from app.common.config import settings
+from app.common.rate_limit import limiter, rate_limit_exceeded_handler
 from app.common.database.session import init_db, close_db
 from app.core.bootstrap import bootstrap_default_user
 from app.common.events.bus import event_bus
@@ -63,6 +65,8 @@ app = FastAPI(
     description="LearnItIn API - Educational platform backend",
     lifespan=lifespan,
 )
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)  # type: ignore[arg-type]
 
 # Configure CORS to allow access from any origin
 app.add_middleware(

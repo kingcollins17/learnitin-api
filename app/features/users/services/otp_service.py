@@ -4,14 +4,18 @@ import logging
 from datetime import datetime, timezone
 from typing import Optional, Literal
 
+from fastapi import HTTPException, status
 from app.core.models.otp import OTP
+from app.core.models.user import User
 from app.services.email_service import EmailService
 from app.common.service import Commitable
+from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, delete, select
 
 
 logger = logging.getLogger(__name__)
+OTP_RESEND_COOLDOWN_SECONDS = 60
 
 
 class OTPService(Commitable):
@@ -52,8 +56,45 @@ class OTPService(Commitable):
             return otp
         return None
 
+    async def _ensure_user_exists(self, email: str) -> None:
+        """Block OTP/magic-link requests if no user with this email exists."""
+        result = await self.session.execute(
+            select(User.id).where(func.lower(col(User.email)) == email.strip().lower())
+        )
+        if result.scalar_one_or_none() is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="No account found with this email address.",
+            )
+
+    async def _enforce_email_cooldown(self, email: str) -> None:
+        """Prevent sending multiple OTP/magic-link emails to the same address within cooldown."""
+        result = await self.session.execute(
+            select(OTP)
+            .where(col(OTP.email) == email)
+            .order_by(col(OTP.created_at).desc())
+            .limit(1)
+        )
+        latest = result.scalar_one_or_none()
+        if latest and latest.created_at is not None:
+            created_at = (
+                latest.created_at
+                if latest.created_at.tzinfo is not None
+                else latest.created_at.replace(tzinfo=timezone.utc)
+            )
+            elapsed = (datetime.now(timezone.utc) - created_at).total_seconds()
+            if elapsed < OTP_RESEND_COOLDOWN_SECONDS:
+                retry_after = max(1, int(OTP_RESEND_COOLDOWN_SECONDS - elapsed))
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail=f"Please wait {retry_after} seconds before requesting another email.",
+                    headers={"Retry-After": str(retry_after)},
+                )
+
     async def request_otp(self, email: str) -> OTP:
         """Generate and send an OTP code."""
+        await self._ensure_user_exists(email)
+        await self._enforce_email_cooldown(email)
         # Delete any existing unused OTPs for this recipient
         await self._delete_unused_otps(email=email)
 
@@ -94,6 +135,8 @@ class OTPService(Commitable):
 
     async def request_password_reset_otp(self, email: str) -> OTP:
         """Generate and send an OTP for password reset via Magic Link."""
+        await self._ensure_user_exists(email)
+        await self._enforce_email_cooldown(email)
         # Delete any existing unused OTPs for this recipient
         await self._delete_unused_otps(email=email)
 
@@ -143,6 +186,8 @@ class OTPService(Commitable):
         request_type: Literal["sign_in", "verification"] = "sign_in",
     ) -> OTP:
         """Generate and send an OTP via a Magic Link email."""
+        await self._ensure_user_exists(email)
+        await self._enforce_email_cooldown(email)
         # Delete any existing unused OTPs for this recipient
         await self._delete_unused_otps(email=email)
 
